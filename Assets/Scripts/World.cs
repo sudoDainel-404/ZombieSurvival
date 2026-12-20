@@ -19,6 +19,62 @@ public static class World
     public static List<Vector3> InteriorSpots = new List<Vector3>(); // where zombies wait indoors
     public static List<Renderer> LampBulbs = new List<Renderer>();     // glow only at night
     public static List<Renderer> LitWindows = new List<Renderer>();   // switched on at night
+    public class BuildingInfo
+    {
+        public Rect rect;          // inside floor area (x, z)
+        public Vector3 doorOut;    // just outside the doorway
+        public Vector3 inside;     // a spot inside the room
+        public bool safe;          // the UV safe house
+    }
+    public static List<BuildingInfo> Buildings = new List<BuildingInfo>();
+    public static List<Vector3> Beds = new List<Vector3>();     // beds in the safe houses
+    public static List<Vector3> Safes = new List<Vector3>();   // the four UV safe houses
+    public static float SafeRadius;   // zombies cannot enter this circle
+
+    public static bool InSafeZone(Vector3 p)
+    {
+        if (SafeRadius <= 0f) return false;
+        foreach (Vector3 c in Safes)
+        {
+            float dx = p.x - c.x, dz = p.z - c.z;
+            if (dx * dx + dz * dz < SafeRadius * SafeRadius) return true;
+        }
+        return false;
+    }
+
+    public static Vector3 NearestSafe(Vector3 p)
+    {
+        Vector3 best = Vector3.zero;
+        float bd = float.MaxValue;
+        foreach (Vector3 c in Safes)
+        {
+            float d = new Vector2(p.x - c.x, p.z - c.z).sqrMagnitude;
+            if (d < bd) { bd = d; best = c; }
+        }
+        return best;
+    }
+
+    // the (normal) building whose room contains p, or null
+    public static BuildingInfo BuildingAt(Vector3 p)
+    {
+        foreach (BuildingInfo b in Buildings)
+            if (!b.safe && b.rect.Contains(new Vector2(p.x, p.z))) return b;
+        return null;
+    }
+
+    public static BuildingInfo NearestShelter(Vector3 p)
+    {
+        BuildingInfo best = null;
+        float bd = float.MaxValue;
+        foreach (BuildingInfo b in Buildings)
+        {
+            if (b.safe) continue;
+            float d = (b.doorOut - p).sqrMagnitude;
+            if (d < bd) { bd = d; best = b; }
+        }
+        return best;
+    }
+
     static List<Rect> blocks = new List<Rect>();   // footprints (x,z) of solid objects
 
     public static bool IsBlocked(Vector3 p, float margin)
@@ -53,6 +109,10 @@ public static class World
     public static void Build()
     {
         blocks.Clear();
+        Buildings.Clear();
+        SafeRadius = 0f;
+        Safes.Clear();
+        Beds.Clear();
         Lamps.Clear();
         LitWindows.Clear();
         LampBulbs.Clear();
@@ -68,6 +128,8 @@ public static class World
         BuildCrates(root);
         BuildLamps(root);
         BuildDecor(root);
+        Details.Streets(root);
+        Details.Ground(root);
     }
 
     static void BuildGround(Transform root)
@@ -79,11 +141,11 @@ public static class World
         Util.Texture(ground, dirt, 32f, 32f);
 
         // asphalt roads
-        Texture2D asphalt = Util.Noise("asphalt", new Color(0.09f, 0.09f, 0.1f), new Color(0.2f, 0.2f, 0.21f), 8f, 0.2f, 2);
+        Texture2D asphalt = Util.Pattern("asphalt", 4, new Color(0.08f, 0.08f, 0.09f), new Color(0.22f, 0.22f, 0.23f), new Color(0.02f, 0.02f, 0.02f), 2);
         GameObject rx = Util.Prim(PrimitiveType.Cube, "RoadX", root, new Vector3(0, 0.01f, 0), new Vector3(Half * 2f, 0.02f, 10f), Color.white, false);
-        Util.Texture(rx, asphalt, 28f, 2f);
+        Util.Texture(rx, asphalt, 28f, 2.5f, 2f);
         GameObject rz = Util.Prim(PrimitiveType.Cube, "RoadZ", root, new Vector3(0, 0.012f, 0), new Vector3(10f, 0.02f, Half * 2f), Color.white, false);
-        Util.Texture(rz, asphalt, 2f, 28f);
+        Util.Texture(rz, asphalt, 2.5f, 28f, 2f);
 
         // dashed lane markings
         Color paint = new Color(0.8f, 0.72f, 0.3f);
@@ -95,14 +157,14 @@ public static class World
         }
 
         // curbs / sidewalks along both roads (low enough to step onto)
-        Texture2D concrete = Util.Noise("concrete", new Color(0.35f, 0.35f, 0.33f), new Color(0.55f, 0.54f, 0.5f), 5f, 0.18f, 3);
+        Texture2D concrete = Util.Pattern("sidewalk", 1, new Color(0.36f, 0.36f, 0.34f), new Color(0.58f, 0.57f, 0.53f), new Color(0.15f, 0.15f, 0.14f), 3);
         float len = Half * 2f;
         for (int side = -1; side <= 1; side += 2)
         {
             GameObject a = Util.Prim(PrimitiveType.Cube, "CurbX", root, new Vector3(0f, 0.075f, side * 5.6f), new Vector3(len, 0.15f, 1.2f), Color.white, false);
-            Util.Texture(a, concrete, 40f, 1f);
+            Util.Texture(a, concrete, 40f, 0.3f, 1.5f);
             GameObject b = Util.Prim(PrimitiveType.Cube, "CurbZ", root, new Vector3(side * 5.6f, 0.075f, 0f), new Vector3(1.2f, 0.15f, len), Color.white, false);
-            Util.Texture(b, concrete, 1f, 40f);
+            Util.Texture(b, concrete, 0.3f, 40f, 1.5f);
         }
 
         // boundary walls with a darker cap
@@ -127,18 +189,19 @@ public static class World
     static void WallPart(Transform b, Vector3 pos, Vector3 size, Texture2D tex, float tint)
     {
         GameObject w = Util.Prim(PrimitiveType.Cube, "Wall", b, pos, size, new Color(tint, tint, tint), true);
-        Util.Texture(w, tex, Mathf.Max(size.x, size.z) / 4f, size.y / 4f);
+        Util.Texture(w, tex, Mathf.Max(size.x, size.z) / 4f, size.y / 4f, 2.5f);
     }
 
     static void BuildBuildings(Transform root)
     {
         Texture2D[] wallTex =
         {
-            Util.Noise("bwall1", new Color(0.26f, 0.25f, 0.23f), new Color(0.5f, 0.48f, 0.43f), 5f, 0.22f, 10),
-            Util.Noise("bwall2", new Color(0.27f, 0.14f, 0.11f), new Color(0.5f, 0.29f, 0.22f), 7f, 0.3f, 11),
-            Util.Noise("bwall3", new Color(0.2f, 0.23f, 0.25f), new Color(0.4f, 0.43f, 0.45f), 5f, 0.2f, 12)
+            Util.Pattern("bwall1", 1, new Color(0.3f, 0.29f, 0.27f), new Color(0.55f, 0.53f, 0.48f), new Color(0.12f, 0.12f, 0.12f), 10),
+            Util.Pattern("bwall2", 0, new Color(0.36f, 0.14f, 0.1f), new Color(0.62f, 0.3f, 0.2f), new Color(0.45f, 0.43f, 0.4f), 11),
+            Util.Pattern("bwall3", 0, new Color(0.45f, 0.38f, 0.26f), new Color(0.7f, 0.6f, 0.42f), new Color(0.4f, 0.38f, 0.35f), 12),
+            Util.Pattern("bwall4", 5, new Color(0.25f, 0.3f, 0.32f), new Color(0.45f, 0.5f, 0.5f), new Color(0.1f, 0.12f, 0.12f), 13)
         };
-        Texture2D floorTex = Util.Noise("floor", new Color(0.12f, 0.1f, 0.08f), new Color(0.3f, 0.26f, 0.2f), 6f, 0.25f, 50);
+        Texture2D floorTex = Util.Pattern("floor", 2, new Color(0.14f, 0.1f, 0.07f), new Color(0.36f, 0.26f, 0.16f), new Color(0.04f, 0.03f, 0.02f), 50);
         Color roofColor = new Color(0.1f, 0.1f, 0.11f);
         Color glass = new Color(0.05f, 0.07f, 0.1f);
         Color sill = new Color(0.55f, 0.55f, 0.52f);
@@ -155,6 +218,14 @@ public static class World
             float x = Random.Range(-Half + w / 2f + 3f, Half - w / 2f - 3f);
             float z = Random.Range(-Half + d / 2f + 3f, Half - d / 2f - 3f);
 
+            bool safe = placed < 4;   // the first four buildings are the UV safe houses, one per corner
+            if (safe)
+            {
+                w = 12f; d = 12f;
+                x = (placed % 2 == 0 ? 1f : -1f) * 32f;
+                z = (placed < 2 ? 1f : -1f) * 32f;
+            }
+
             // keep the roads and the spawn area free
             if (Mathf.Abs(x) < 8f + w / 2f || Mathf.Abs(z) < 8f + d / 2f) continue;
 
@@ -166,7 +237,7 @@ public static class World
             }
             if (!free) continue;
 
-            float h = Random.Range(5f, 11f);
+            float h = safe ? 6.5f : Random.Range(5f, 11f);
             float t = 0.4f;                                  // wall thickness
             float tint = Random.Range(0.8f, 1.1f);
             Texture2D tex = wallTex[Random.Range(0, wallTex.Length)];
@@ -176,7 +247,7 @@ public static class World
 
             // floor
             GameObject floor = Util.Prim(PrimitiveType.Cube, "Floor", b, new Vector3(x, 0.05f, z), new Vector3(w - 0.2f, 0.1f, d - 0.2f), Color.white, true);
-            Util.Texture(floor, floorTex, w / 3f, d / 3f);
+            Util.Texture(floor, floorTex, w / 3f, d / 3f, 1.5f);
 
             // walls: back (+z), east (+x), west (-x)
             WallPart(b, new Vector3(x, h / 2f, z + d / 2f - t / 2f), new Vector3(w, h, t), tex, tint);
@@ -184,7 +255,7 @@ public static class World
             WallPart(b, new Vector3(x - w / 2f + t / 2f, h / 2f, z), new Vector3(t, h, d - 2f * t), tex, tint);
 
             // front wall (-z) with a doorway you can walk through
-            float dx = x + Random.Range(-w / 4f, w / 4f);
+            float dx = safe ? x : x + Random.Range(-w / 4f, w / 4f);
             float gap = 2.2f;
             float left = (dx - gap / 2f) - (x - w / 2f);
             float right = (x + w / 2f) - (dx + gap / 2f);
@@ -240,6 +311,7 @@ public static class World
                         if (lit) LitWindows.Add(win.GetComponent<Renderer>());
                         Util.SharedPrim(PrimitiveType.Cube, "Sill", b, new Vector3(wx, wy - 0.85f, wz + face * 0.06f),
                                         new Vector3(1.6f, 0.12f, 0.2f), sill, false);
+                        Details.WindowFrame(b, new Vector3(wx, wy, wz), face);
                     }
                 }
             }
@@ -270,9 +342,23 @@ public static class World
             Util.Prim(PrimitiveType.Cube, "Shelf", b, new Vector3(x - w / 2f + t + 0.3f, 1.1f, z + Random.Range(-d / 4f, d / 4f)), new Vector3(0.5f, 2.0f, 2.4f), furniture * 0.8f, true);
             Util.Prim(PrimitiveType.Cylinder, "Barrel", b, new Vector3(x + w / 2f - t - 0.6f, 0.6f, z - d / 2f + t + 1.0f), new Vector3(0.7f, 0.5f, 0.7f), new Color(0.4f, 0.12f, 0.1f), true);
 
+            Details.Exterior(b, x, z, w, d, h, dx, gap);
+            Details.Interior(b, x, z, w, d, dx, safe);
+
+            BuildingInfo info = new BuildingInfo();
+            info.rect = new Rect(x - w / 2f + t, z - d / 2f + 0.1f, w - 2f * t, d - t - 0.1f);
+            info.doorOut = new Vector3(dx, 0.1f, z - d / 2f - 1.3f);
+            info.inside = new Vector3(x, 0.1f, z - d / 4f);
+            info.safe = safe;
+            Buildings.Add(info);
+            if (safe) Details.SafeHouse(root, b, x, z, w, d);
+
             // zombies may wait inside near the front corners
-            InteriorSpots.Add(new Vector3(x - w / 3f, 0.2f, z - d / 3f));
-            InteriorSpots.Add(new Vector3(x + w / 3f, 0.2f, z - d / 3f));
+            if (!safe)
+            {
+                InteriorSpots.Add(new Vector3(x - w / 3f, 0.2f, z - d / 3f));
+                InteriorSpots.Add(new Vector3(x + w / 3f, 0.2f, z - d / 3f));
+            }
             placed++;
         }
     }

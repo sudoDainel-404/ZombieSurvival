@@ -10,6 +10,13 @@ A small 3D first-person survival game in the style of Dying Light, built with Un
 - Detailed cars, crates, barrels, dead trees, blood splats and trash
 - Zombies with random builds, torn clothes, wounds, swinging legs and glowing eyes; volatiles are hunched with glowing veins
 - HUD with health and stamina bars and a day/night strip
+- Procedural sky with sun, moon, stars and drifting clouds; floating dust; soft shadows and anti-aliasing
+- Screen effect: color grading, light bloom, film grain, vignette (cold nights, warm days)
+- Brick, concrete, plank and siding textures with generated normal maps (real depth under light)
+- Buildings with cornices, window frames, boards, curtains, awnings, shop signs, graffiti, water tanks and antennas
+- Furnished interiors: couch, bed, TV, rug, exit sign, debris, blood and bodies
+- Streets with crosswalks, traffic lights, stop signs, hydrants, dumpsters, power lines, a burned bus, a checkpoint and a billboard
+- Weapons held with hands, head bob, weapon sway, muzzle flash, tracers, bullet holes, sparks, blood and pools
 
 ## 🎮 Gameplay
 
@@ -17,6 +24,12 @@ A small 3D first-person survival game in the style of Dying Light, built with Un
 - **Day:** slow zombies wander the streets.
 - **Night:** zombies speed up and fast **volatiles** hunt you from far away. They burn up at dawn.
 - Kill zombies to get medkits and ammo. Survive as many nights as you can.
+- **Long days and nights:** a full cycle takes 12 minutes.
+- **Zombie types:** Walker (slow), Runner (fast, weak), Brute (huge, slow, hits hard), Volatile (fast night hunter).
+- **Volatiles hate the sun:** at dawn they run into the nearest building and hide until dusk. Entering their building wakes them up.
+- **Safe houses:** there are exactly four, one in each corner of the city (follow the purple arrow to the nearest). Eight UV floodlights surround each and no zombie can step into the light. You heal slowly inside the zone.
+- **Beds:** each safe house has a bed. At night press E (USE) next to it to sleep and wake up in the morning with full health.
+- **Sound:** all sounds are generated in code: guns, melee, footsteps, zombie voices, wind, crickets at night, UV hum.
 - **Weapons:** Baseball Bat, Machete, Fire Axe (melee) and Pistol, Shotgun (ranged, need ammo, headshots deal double damage).
 - **Inventory:** equip weapons, use medkits and check ammo (Tab / BAG button). Hotbar at the bottom of the screen.
 - **Buildings:** walk in through the doorway. Inside you find loot chests, weapons on tables, and some zombies.
@@ -54,6 +67,7 @@ Menu **Zombie → Build APK**. The file is created at `Builds/ZombieSurvival.apk
 ```
 Assets/
   Editor/ProjectSetup.cs   Scene + Android setup, APK build menu
+  Resources/ZGrade.shader  Screen effect shader
   Scripts/
     Bootstrap.cs           Starts the game in any scene
     GameManager.cs         Day/night cycle, spawner, HUD, game over
@@ -65,7 +79,11 @@ Assets/
     Zombie.cs              Zombie and volatile AI
     Pickup.cs              Medkits, ammo, weapons
     TouchInput.cs          Android touch controls
-    Util.cs                Primitive helper
+    Atmosphere.cs          Sky, moon, stars, clouds, dust, screen effect
+    Details.cs             Signs, props, furniture, bodies, ground detail
+    Effects.cs             Blood, sparks, tracers, bullet holes
+    Sfx.cs                 Generated sound effects and ambience
+    Util.cs                Primitives, procedural textures, normal maps
 ```
 
 ## ⚠️ Notes

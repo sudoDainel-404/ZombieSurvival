@@ -41,9 +41,28 @@ public static class ProjectSetup
         // shaders that are looked up by name at runtime must be included in builds
         AlwaysInclude("Standard");
         AlwaysInclude("Unlit/Color");
+        AlwaysInclude("Sprites/Default");
+        AlwaysInclude("Skybox/Procedural");
+        AlwaysInclude("GUI/Text Shader");
+        KeepNormalMapVariant();
 
         AssetDatabase.SaveAssets();
         Debug.Log("Zombie Survival: setup finished. Open Assets/Scenes/Main.unity and press Play.");
+    }
+
+    // A material that uses a normal map keeps the "normal map" shader variant in builds,
+    // so bricks and cracks keep their depth on the phone too.
+    static void KeepNormalMapVariant()
+    {
+        const string path = "Assets/Resources/NormalMapKeepAlive.mat";
+        if (File.Exists(path)) return;
+        Shader std = Shader.Find("Standard");
+        if (std == null) return;
+        Directory.CreateDirectory("Assets/Resources");
+        Material m = new Material(std);
+        m.EnableKeyword("_NORMALMAP");
+        m.SetTexture("_BumpMap", Texture2D.normalTexture);
+        AssetDatabase.CreateAsset(m, path);
     }
 
     static void AlwaysInclude(string shaderName)

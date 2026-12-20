@@ -20,6 +20,7 @@ public static class Bootstrap
     static void StartGame()
     {
         Time.timeScale = 1f;
+        Sfx.Init();
 
         // Remove the default camera/light of the empty scene
         foreach (GameObject go in SceneManager.GetActiveScene().GetRootGameObjects())

@@ -11,14 +11,18 @@ public class GameManager : MonoBehaviour
     public TouchInput touch;
     public bool gameOver;
     public bool inventoryOpen;
+    public bool sleeping;
+    float sleepT;
+    bool slept;
     public int kills;
     public int nights;
     public bool IsNight { get; private set; }
     public float Dayness { get; private set; } = 1f;   // 1 = bright day, 0 = night
 
-    const float CycleSeconds = 200f;   // one full day + night
+    const float CycleSeconds = 720f;   // one full day + night (12 minutes: 6 min day, 6 min night)
     float clock = 0.12f;               // 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight
     Light sun;
+    Atmosphere atmosphere;
     readonly List<Zombie> zombies = new List<Zombie>();
     float spawnTimer;
     string banner = "";
@@ -42,7 +46,6 @@ public class GameManager : MonoBehaviour
         GameObject sunGo = new GameObject("Sun");
         sun = sunGo.AddComponent<Light>();
         sun.type = LightType.Directional;
-        sun.shadows = LightShadows.Hard;
         sun.color = new Color(1f, 0.95f, 0.85f);
 
         GameObject p = new GameObject("Player");
@@ -55,13 +58,15 @@ public class GameManager : MonoBehaviour
         player = p.AddComponent<Player>();
 
         touch = gameObject.AddComponent<TouchInput>();
+        atmosphere = gameObject.AddComponent<Atmosphere>();
+        atmosphere.Init(player.cam, sun);
 
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
         ApplyLighting();
 
-        for (int i = 0; i < 8; i++) SpawnZombie(false, 18f, 45f);
+        for (int i = 0; i < 8; i++) SpawnZombie(ZType.Walker, 18f, 45f);
 
         // some zombies wait inside buildings
         int indoor = 0;
@@ -69,7 +74,7 @@ public class GameManager : MonoBehaviour
         {
             if (indoor >= 12) break;
             if (Random.value > 0.6f || spot.magnitude < 14f) continue;
-            zombies.Add(Zombie.Create(spot, false));
+            zombies.Add(Zombie.Create(spot, Random.value < 0.35f ? ZType.Volatile : ZType.Walker));   // volatiles sleep indoors by day
             indoor++;
         }
         ShowBanner("Survive. Collect medkits. Beware the night.");
@@ -82,6 +87,25 @@ public class GameManager : MonoBehaviour
                           (touch != null && touch.bagDown)))
             ToggleInventory();
 
+        if (sleeping)
+        {
+            sleepT += Time.deltaTime;
+            if (!slept && sleepT > 1.5f)
+            {
+                // the night is over: jump to just after sunrise
+                slept = true;
+                clock = 0.99f;
+                nights++;
+                player.health = 100f;
+                player.stamina = 100f;
+                ApplyLighting();
+                ShowBanner("Good morning! You survived night " + nights + ".");
+            }
+            if (sleepT > 3.2f) sleeping = false;
+            bannerTimer -= Time.deltaTime;
+            return;
+        }
+
         if (gameOver || inventoryOpen) return;
 
         clock += Time.deltaTime / CycleSeconds;
@@ -92,10 +116,10 @@ public class GameManager : MonoBehaviour
         if (wasNight && !IsNight)
         {
             nights++;
-            ShowBanner("You survived night " + nights + "!");
+            ShowBanner("You survived night " + nights + "! Volatiles hide from the sun.");
         }
         if (!wasNight && IsNight)
-            ShowBanner("NIGHT FALLS - volatiles are hunting!");
+            ShowBanner("NIGHT FALLS - volatiles are hunting! Get to the safe house!");
 
         bannerTimer -= Time.deltaTime;
         RunSpawner();
@@ -113,6 +137,8 @@ public class GameManager : MonoBehaviour
         RenderSettings.ambientLight = Color.Lerp(NightAmbient, DayAmbient, Dayness);
         RenderSettings.fogColor = Color.Lerp(NightFog, DayFog, Dayness);
         RenderSettings.fogDensity = Mathf.Lerp(0.03f, 0.012f, Dayness);
+
+        if (atmosphere != null) atmosphere.Tick(Dayness, clock);
 
         foreach (Light l in World.InteriorLights)
             if (l != null) l.intensity = 0.5f + (1f - Dayness) * 0.9f;
@@ -135,21 +161,34 @@ public class GameManager : MonoBehaviour
         spawnTimer = 1.2f;
 
         zombies.RemoveAll(z => z == null);
-        int normal = 0, vols = 0;
+        int normal = 0, vols = 0, brutes = 0;
         foreach (Zombie z in zombies)
         {
             if (z.dead) continue;
-            if (z.isVolatile) vols++; else normal++;
+            if (z.type == ZType.Volatile) vols++;
+            else
+            {
+                normal++;
+                if (z.type == ZType.Brute) brutes++;
+            }
         }
 
         int normalTarget = Mathf.Min(10 + nights * 2 + (IsNight ? 4 : 0), 28);
         int volTarget = IsNight ? Mathf.Min(2 + nights * 2, 10) : 0;
 
-        if (vols < volTarget) SpawnZombie(true, 25f, 40f);
-        else if (normal < normalTarget) SpawnZombie(false, 28f, 50f);
+        if (vols < volTarget) SpawnZombie(ZType.Volatile, 25f, 40f);
+        else if (normal < normalTarget)
+        {
+            // mix of kinds: runners and brutes appear more at night and in later nights
+            float r = Random.value;
+            ZType t = ZType.Walker;
+            if (brutes < 1 + nights / 2 && r < (IsNight ? 0.1f : 0.05f)) t = ZType.Brute;
+            else if (r < (IsNight ? 0.4f : 0.22f)) t = ZType.Runner;
+            SpawnZombie(t, 28f, 50f);
+        }
     }
 
-    void SpawnZombie(bool vol, float min, float max)
+    void SpawnZombie(ZType type, float min, float max)
     {
         for (int i = 0; i < 8; i++)
         {
@@ -158,8 +197,8 @@ public class GameManager : MonoBehaviour
             Vector3 p = player.transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * d;
             p.y = 0.1f;
             if (Mathf.Abs(p.x) > World.Half - 3f || Mathf.Abs(p.z) > World.Half - 3f) continue;
-            if (World.IsBlocked(p, 1.5f)) continue;
-            zombies.Add(Zombie.Create(p, vol));
+            if (World.IsBlocked(p, 1.5f) || World.InSafeZone(p)) continue;
+            zombies.Add(Zombie.Create(p, type));
             return;
         }
     }
@@ -168,6 +207,26 @@ public class GameManager : MonoBehaviour
     {
         banner = text;
         bannerTimer = 4f;
+    }
+
+    // gunshots and running wake up zombies nearby
+    public void AlertNoise(Vector3 pos, float radius)
+    {
+        foreach (Zombie z in zombies)
+            if (z != null && !z.dead && (z.transform.position - pos).sqrMagnitude < radius * radius) z.Alert();
+    }
+
+    public void TrySleep()
+    {
+        if (sleeping || gameOver) return;
+        if (!IsNight)
+        {
+            ShowBanner("You can only sleep at night.");
+            return;
+        }
+        sleeping = true;
+        slept = false;
+        sleepT = 0f;
     }
 
     public void ToggleInventory()
@@ -255,7 +314,7 @@ public class GameManager : MonoBehaviour
         if (repaint && player != null)
         {
             // screen-edge darkening (stronger at night) and red flash when hit
-            Vignette(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, Mathf.Lerp(0.8f, 0.45f, Dayness)));
+            Vignette(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, Mathf.Lerp(0.5f, 0.25f, Dayness)));
             if (player.hurt > 0f)
                 Vignette(new Rect(0f, 0f, vw, vh), new Color(0.9f, 0f, 0f, Mathf.Clamp01(player.hurt)));
 
@@ -286,11 +345,17 @@ public class GameManager : MonoBehaviour
             }
 
             DrawHotbar(vw, vh);
+            DrawSafeArrow();
         }
 
         GUI.Label(new Rect(24f, 66f, 260f, 20f), "HEALTH " + Mathf.CeilToInt(player.health) + "   STAMINA " + Mathf.CeilToInt(player.stamina), small);
         GUI.Label(new Rect(vw - 330f, 14f, 310f, 30f), (IsNight ? "NIGHT" : "DAY") + "   Nights: " + nights, labelRight);
         GUI.Label(new Rect(vw - 330f, 44f, 310f, 30f), "Kills: " + kills, labelRight);
+        if (World.SafeRadius > 0f && player != null)
+        {
+            float sd = (World.NearestSafe(player.transform.position) - player.transform.position).magnitude;
+            GUI.Label(new Rect(80f, 138f, 260f, 24f), "NEAREST SAFE HOUSE " + Mathf.RoundToInt(sd) + " m", small);
+        }
 
         if (!gameOver && !inventoryOpen) DrawPrompts(vw, vh);
 
@@ -305,6 +370,13 @@ public class GameManager : MonoBehaviour
             touch.Draw(vw);
 
         if (inventoryOpen && !gameOver) DrawInventory(vw, vh);
+
+        if (sleeping)
+        {
+            float a = Mathf.Clamp01(1.6f - Mathf.Abs(sleepT - 1.6f) * 1.6f);
+            if (repaint) Fill(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, a));
+            if (a > 0.5f) GUI.Label(new Rect(0f, vh / 2f - 40f, vw, 80f), "Zzz...", big);
+        }
 
         if (gameOver)
         {
@@ -345,7 +417,11 @@ public class GameManager : MonoBehaviour
     {
         string prompt = null;
         string act = TouchInput.Active ? "USE" : "E";
-        if (player.nearChest != null) prompt = act + ": search chest";
+        if (player.nearBed && player.nearChest == null)
+            prompt = IsNight ? act + ": sleep until morning" : "You can only sleep at night";
+        else if (World.InSafeZone(player.transform.position) && player.nearChest == null && !player.nearLadder)
+            prompt = "SAFE ZONE - UV light keeps zombies out. You heal here.";
+        else if (player.nearChest != null) prompt = act + ": search chest";
         else if (player.nearLadder) prompt = "Push forward to climb the ladder";
         if (prompt != null)
             GUI.Label(new Rect(0f, vh / 2f + 60f, vw, 40f), prompt, center);
@@ -389,5 +465,24 @@ public class GameManager : MonoBehaviour
 
         if (GUI.Button(new Rect(vw / 2f - 100f, py + ph - 64f, 200f, 48f), "CLOSE", btn))
             ToggleInventory();
+    }
+
+    // purple arrow that points to the safe house
+    void DrawSafeArrow()
+    {
+        if (World.SafeRadius <= 0f) return;
+        Vector3 to = World.NearestSafe(player.transform.position) - player.transform.position;
+        to.y = 0f;
+        float dist = to.magnitude;
+        float ang = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg - player.transform.eulerAngles.y;
+
+        Vector2 pivot = new Vector2(48f, 150f);
+        Matrix4x4 m = GUI.matrix;
+        GUIUtility.RotateAroundPivot(ang, pivot);
+        Color uv = new Color(0.7f, 0.35f, 1f, 0.95f);
+        Fill(new Rect(pivot.x - 3f, pivot.y - 6f, 6f, 28f), uv);
+        Fill(new Rect(pivot.x - 11f, pivot.y - 12f, 22f, 7f), uv);
+        Fill(new Rect(pivot.x - 6f, pivot.y - 18f, 12f, 7f), uv);
+        GUI.matrix = m;
     }
 }
