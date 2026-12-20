@@ -72,7 +72,7 @@ public class GameManager : MonoBehaviour
         int indoor = 0;
         foreach (Vector3 spot in World.InteriorSpots)
         {
-            if (indoor >= 12) break;
+            if (indoor >= 24) break;
             if (Random.value > 0.6f || spot.magnitude < 14f) continue;
             zombies.Add(Zombie.Create(spot, Random.value < 0.35f ? ZType.Volatile : ZType.Walker));   // volatiles sleep indoors by day
             indoor++;
@@ -419,6 +419,7 @@ public class GameManager : MonoBehaviour
         string act = TouchInput.Active ? "USE" : "E";
         if (player.nearBed && player.nearChest == null)
             prompt = IsNight ? act + ": sleep until morning" : "You can only sleep at night";
+        else if (player.nearHatch != null && player.nearChest == null) prompt = act + (player.hatchUp ? ": climb up to the roof" : ": go down through the hatch");
         else if (World.InSafeZone(player.transform.position) && player.nearChest == null && !player.nearLadder)
             prompt = "SAFE ZONE - UV light keeps zombies out. You heal here.";
         else if (player.nearChest != null) prompt = act + ": search chest";

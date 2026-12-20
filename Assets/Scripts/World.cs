@@ -4,7 +4,7 @@ using UnityEngine;
 // Builds the city: ground, roads, buildings, stairs to roofs, cars, crates, lamps.
 public static class World
 {
-    public const float Half = 80f;   // map is 160 x 160
+    public const float Half = 100f;   // map is 200 x 200
 
     public static List<Light> Lamps = new List<Light>();
     public class Ladder
@@ -13,6 +13,23 @@ public static class World
         public Vector3 normal;    // points away from the wall
         public float height;      // roof level to climb to
     }
+
+    // trapdoor from the roof into the room below (with a ladder inside)
+    public class Hatch
+    {
+        public Vector3 roofPoint, roofLand;     // on the roof
+        public Vector3 innerPoint, innerLand;   // inside the building
+    }
+    public static List<Hatch> Hatches = new List<Hatch>();
+
+    // a planned neighbor building plus how it connects to the first one
+    class Cand
+    {
+        public float x, z, w, d;
+        public float xa, za, wa, da, ha, lza;   // the first building
+        public int axis;                        // 0 = neighbor is east, 1 = neighbor is north
+    }
+    static Queue<Cand> queue = new Queue<Cand>();
 
     public static List<Ladder> Ladders = new List<Ladder>();
     public static List<Light> InteriorLights = new List<Light>();   // inside buildings
@@ -110,6 +127,8 @@ public static class World
     {
         blocks.Clear();
         Buildings.Clear();
+        Hatches.Clear();
+        queue.Clear();
         SafeRadius = 0f;
         Safes.Clear();
         Beds.Clear();
@@ -211,25 +230,37 @@ public static class World
 
         int placed = 0;
         int tries = 0;
-        while (placed < 20 && tries++ < 600)
+        while (placed < 52 && tries++ < 2500)
         {
-            float w = Random.Range(8f, 14f);
-            float d = Random.Range(8f, 14f);
-            float x = Random.Range(-Half + w / 2f + 3f, Half - w / 2f - 3f);
-            float z = Random.Range(-Half + d / 2f + 3f, Half - d / 2f - 3f);
-
             bool safe = placed < 4;   // the first four buildings are the UV safe houses, one per corner
+            Cand cand = null;
+            if (!safe && queue.Count > 0) cand = queue.Dequeue();   // a planned neighbor
+
+            float w, d, x, z;
+            if (cand != null)
+            {
+                w = cand.w; d = cand.d; x = cand.x; z = cand.z;
+            }
+            else
+            {
+                w = Random.Range(8f, 14f);
+                d = Random.Range(8f, 14f);
+                x = Random.Range(-Half + w / 2f + 3f, Half - w / 2f - 3f);
+                z = Random.Range(-Half + d / 2f + 3f, Half - d / 2f - 3f);
+            }
             if (safe)
             {
                 w = 12f; d = 12f;
-                x = (placed % 2 == 0 ? 1f : -1f) * 32f;
-                z = (placed < 2 ? 1f : -1f) * 32f;
+                x = (placed % 2 == 0 ? 1f : -1f) * 50f;
+                z = (placed < 2 ? 1f : -1f) * 50f;
             }
+            if (Mathf.Abs(x) > Half - w / 2f - 3f || Mathf.Abs(z) > Half - d / 2f - 3f) continue;
 
             // keep the roads and the spawn area free
             if (Mathf.Abs(x) < 8f + w / 2f || Mathf.Abs(z) < 8f + d / 2f) continue;
 
-            Rect area = new Rect(x - w / 2f - 6f, z - d / 2f - 6f, w + 12f, d + 12f);
+            float mar = cand != null ? 1.5f : 2.5f;   // dense city: buildings can stand close together
+            Rect area = new Rect(x - w / 2f - mar, z - d / 2f - mar, w + 2f * mar, d + 2f * mar);
             bool free = true;
             foreach (Rect r in blocks)
             {
@@ -237,7 +268,7 @@ public static class World
             }
             if (!free) continue;
 
-            float h = safe ? 6.5f : Random.Range(5f, 11f);
+            float h = safe ? 6.5f : (cand != null ? Mathf.Clamp(cand.ha + Random.Range(-1f, 1f), 5f, 12f) : Random.Range(5f, 12f));
             float t = 0.4f;                                  // wall thickness
             float tint = Random.Range(0.8f, 1.1f);
             Texture2D tex = wallTex[Random.Range(0, wallTex.Length)];
@@ -351,7 +382,11 @@ public static class World
             info.inside = new Vector3(x, 0.1f, z - d / 4f);
             info.safe = safe;
             Buildings.Add(info);
-            if (safe) Details.SafeHouse(root, b, x, z, w, d);
+            if (safe)
+            {
+                Details.SafeHouse(root, b, x, z, w, d);
+                AddBlock(x, z, 29f, 29f);   // keep the UV circle free of other buildings
+            }
 
             // zombies may wait inside near the front corners
             if (!safe)
@@ -359,7 +394,95 @@ public static class World
                 InteriorSpots.Add(new Vector3(x - w / 3f, 0.2f, z - d / 3f));
                 InteriorSpots.Add(new Vector3(x + w / 3f, 0.2f, z - d / 3f));
             }
+
+            // rooftop bridge to the building this one was planned next to
+            if (cand != null) MakeBridge(b, cand, x, z, w, d, h);
+
+            // maybe plan a close neighbor (east or north) that can be linked by a bridge
+            if (!safe && Random.value < 0.7f)
+            {
+                Cand n = new Cand();
+                n.w = Random.Range(8f, 14f);
+                n.d = Random.Range(8f, 14f);
+                n.axis = Random.value < 0.5f ? 0 : 1;
+                float g = Random.Range(3.2f, 5f);
+                if (n.axis == 0)
+                {
+                    n.x = x + w / 2f + g + n.w / 2f;
+                    n.z = z + Random.Range(-d / 3f, d / 3f);
+                }
+                else
+                {
+                    n.z = z + d / 2f + g + n.d / 2f;
+                    n.x = x + Random.Range(-w / 3f, w / 3f);
+                }
+                n.xa = x; n.za = z; n.wa = w; n.da = d; n.ha = h; n.lza = lz;
+                queue.Enqueue(n);
+            }
             placed++;
+        }
+    }
+
+    // a plank or a ladder laid between two close rooftops
+    static void MakeBridge(Transform b, Cand c, float x, float z, float w, float d, float h)
+    {
+        float y1 = c.ha + 0.16f, y2 = h + 0.16f;
+        Vector3 p1, p2;
+        if (c.axis == 0)
+        {
+            float lo = Mathf.Max(c.za - c.da / 2f, z - d / 2f) + 1.3f;
+            float hi = Mathf.Min(c.za + c.da / 2f, z + d / 2f) - 1.3f;
+            if (hi < lo) return;
+            float zc = Random.Range(lo, hi);
+            if (Mathf.Abs(zc - c.lza) < 1.1f) zc = (c.lza + 1.5f <= hi) ? c.lza + 1.5f : c.lza - 1.5f;   // keep clear of the ladder
+            if (zc < lo || zc > hi) return;
+            p1 = new Vector3(c.xa + c.wa / 2f - 0.8f, y1, zc);
+            p2 = new Vector3(x - w / 2f + 0.8f, y2, zc);
+        }
+        else
+        {
+            float lo = Mathf.Max(c.xa - c.wa / 2f, x - w / 2f) + 1.3f;
+            float hi = Mathf.Min(c.xa + c.wa / 2f, x + w / 2f) - 2.4f;   // stay away from the east edge (ladders, hatch)
+            if (hi < lo) return;
+            float xc = Random.Range(lo, hi);
+            p1 = new Vector3(xc, y1, c.za + c.da / 2f - 0.8f);
+            p2 = new Vector3(xc, y2, z - d / 2f + 0.8f);
+        }
+
+        Vector3 dir = p2 - p1;
+        float len = dir.magnitude;
+        Quaternion rot = Quaternion.LookRotation(dir.normalized, Vector3.up);
+        Vector3 mid = (p1 + p2) / 2f;
+        Color wood = new Color(0.36f, 0.24f, 0.14f);
+        Color metal = new Color(0.55f, 0.5f, 0.3f);
+
+        bool ladder = Random.value < 0.4f;
+        GameObject deck = Util.Prim(PrimitiveType.Cube, "Bridge", b, mid, new Vector3(ladder ? 0.9f : 1.1f, 0.1f, len), wood, true);
+        deck.transform.rotation = rot;
+
+        if (!ladder)
+        {
+            // cross battens on the plank
+            for (float s = 0.3f; s < len - 0.2f; s += 0.7f)
+            {
+                GameObject bat = Util.SharedPrim(PrimitiveType.Cube, "Batten", b, p1 + dir.normalized * s + Vector3.up * 0.07f, new Vector3(1.2f, 0.04f, 0.1f), wood * 0.7f, false);
+                bat.transform.rotation = rot;
+            }
+        }
+        else
+        {
+            // a ladder laid flat across the gap
+            deck.GetComponent<MeshRenderer>().enabled = false;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                GameObject rail = Util.SharedPrim(PrimitiveType.Cube, "Rail", b, mid + rot * Vector3.right * (side * 0.38f) + Vector3.up * 0.04f, new Vector3(0.07f, 0.07f, len), metal, false);
+                rail.transform.rotation = rot;
+            }
+            for (float s = 0.2f; s < len - 0.1f; s += 0.4f)
+            {
+                GameObject rung = Util.SharedPrim(PrimitiveType.Cube, "Rung", b, p1 + dir.normalized * s + Vector3.up * 0.05f, new Vector3(0.8f, 0.05f, 0.05f), metal, false);
+                rung.transform.rotation = rot;
+            }
         }
     }
 
@@ -376,7 +499,7 @@ public static class World
 
         int placed = 0;
         int tries = 0;
-        while (placed < 14 && tries++ < 300)
+        while (placed < 26 && tries++ < 500)
         {
             Vector3 p = new Vector3(Random.Range(-Half + 6f, Half - 6f), 0f, Random.Range(-Half + 6f, Half - 6f));
             if (p.magnitude < 8f || IsBlocked(p, 3.5f)) continue;
@@ -423,7 +546,7 @@ public static class World
         Color strap = new Color(0.12f, 0.08f, 0.05f);
         int placed = 0;
         int tries = 0;
-        while (placed < 30 && tries++ < 300)
+        while (placed < 50 && tries++ < 500)
         {
             Vector3 p = new Vector3(Random.Range(-Half + 4f, Half - 4f), 0f, Random.Range(-Half + 4f, Half - 4f));
             if (p.magnitude < 7f || IsBlocked(p, 1.5f)) continue;
@@ -452,7 +575,7 @@ public static class World
 
         // barrels
         int n = 0, tries = 0;
-        while (n < 18 && tries++ < 300)
+        while (n < 30 && tries++ < 500)
         {
             Vector3 p = new Vector3(Random.Range(-Half + 4f, Half - 4f), 0f, Random.Range(-Half + 4f, Half - 4f));
             if (p.magnitude < 7f || IsBlocked(p, 1f)) continue;
@@ -466,7 +589,7 @@ public static class World
 
         // dead trees
         n = 0; tries = 0;
-        while (n < 16 && tries++ < 300)
+        while (n < 26 && tries++ < 500)
         {
             Vector3 p = new Vector3(Random.Range(-Half + 4f, Half - 4f), 0f, Random.Range(-Half + 4f, Half - 4f));
             if (p.magnitude < 9f || IsBlocked(p, 2f)) continue;
@@ -486,7 +609,7 @@ public static class World
         }
 
         // blood splats on the ground (flat dark red discs, no collider)
-        for (int i = 0; i < 40; i++)
+        for (int i = 0; i < 70; i++)
         {
             Vector3 p = new Vector3(Random.Range(-Half + 3f, Half - 3f), 0.035f, Random.Range(-Half + 3f, Half - 3f));
             if (p.magnitude < 5f || IsBlocked(p, 0f)) continue;
@@ -496,7 +619,7 @@ public static class World
         }
 
         // trash piles
-        for (int i = 0; i < 25; i++)
+        for (int i = 0; i < 45; i++)
         {
             Vector3 p = new Vector3(Random.Range(-Half + 3f, Half - 3f), 0f, Random.Range(-Half + 3f, Half - 3f));
             if (p.magnitude < 6f || IsBlocked(p, 0.5f)) continue;
@@ -508,7 +631,7 @@ public static class World
 
     static void BuildLamps(Transform root)
     {
-        float[] spots = { -60f, -30f, 30f, 60f };
+        float[] spots = { -90f, -60f, -30f, 30f, 60f, 90f };
         foreach (float s in spots)
         {
             MakeLamp(root, new Vector3(6.8f, 0f, s), -1f);

@@ -17,6 +17,8 @@ public class Player : MonoBehaviour
     public Inventory inv = new Inventory();
     public WeaponType current = WeaponType.Bat;
     public LootChest nearChest;         // chest you could search right now
+    public World.Hatch nearHatch;       // roof hatch within reach
+    public bool hatchUp;                // true = it leads up to the roof
     public bool nearBed;                // safe-house bed within reach
     public bool nearLadder;             // ladder you could climb right now
 
@@ -461,8 +463,28 @@ public class Player : MonoBehaviour
         foreach (Vector3 bed in World.Beds)
             if (new Vector2(bed.x - transform.position.x, bed.z - transform.position.z).magnitude < 2.6f && Mathf.Abs(transform.position.y - bed.y) < 2f) nearBed = true;
 
+        nearHatch = null;
+        foreach (World.Hatch ht in World.Hatches)
+        {
+            Vector3 pp = transform.position;
+            if (Mathf.Abs(pp.y - ht.roofPoint.y) < 2f && new Vector2(pp.x - ht.roofPoint.x, pp.z - ht.roofPoint.z).magnitude < 1.9f)
+            { nearHatch = ht; hatchUp = false; break; }
+            if (pp.y < 2.5f && pp.x < ht.innerPoint.x + 0.5f && new Vector2(pp.x - ht.innerPoint.x, pp.z - ht.innerPoint.z).magnitude < 1.9f)
+            { nearHatch = ht; hatchUp = true; break; }
+        }
+
         if (interact && nearChest != null)
             gm.ShowBanner(nearChest.Open(this));
+        else if (interact && nearHatch != null)
+        {
+            Vector3 dest = hatchUp ? nearHatch.roofLand : nearHatch.innerLand;
+            cc.enabled = false;
+            transform.position = dest;
+            cc.enabled = true;
+            velY = 0f;
+            climbing = false;
+            gm.ShowBanner(hatchUp ? "You climb up to the roof." : "You climb down through the hatch.");
+        }
         else if (interact && nearBed)
             gm.TrySleep();
 

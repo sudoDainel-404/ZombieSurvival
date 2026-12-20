@@ -33,6 +33,9 @@ A small 3D first-person survival game in the style of Dying Light, built with Un
 - **Weapons:** Baseball Bat, Machete, Fire Axe (melee) and Pistol, Shotgun (ranged, need ammo, headshots deal double damage).
 - **Inventory:** equip weapons, use medkits and check ammo (Tab / BAG button). Hotbar at the bottom of the screen.
 - **Buildings:** walk in through the doorway. Inside you find loot chests, weapons on tables, and some zombies.
+- **Dense city:** about 50 buildings on a 200 x 200 map. Many stand close together.
+- **Rooftop routes:** some close buildings are linked by a plank or a ladder laid across the gap, so you can cross from roof to roof.
+- **Roof hatches:** every building has a trapdoor in the north-east corner of its roof. Press E (USE) at the hatch to go down into the building, and use the ladder inside the same corner to climb back up.
 - **Rooftops:** climb the ladder on the east wall of each building. Zombies cannot follow. Falling from a roof hurts.
 
 ## ⌨️ Controls

@@ -76,7 +76,17 @@ public static class Details
             Util.SharedPrim(PrimitiveType.Cube, "AntennaBar", b, new Vector3(rx + 2f, h + 2.4f, rz), new Vector3(0.05f, 0.05f, 1.0f), new Color(0.6f, 0.6f, 0.6f), false);
             Util.SharedPrim(PrimitiveType.Cube, "AntennaBar", b, new Vector3(rx + 2f, h + 2.9f, rz), new Vector3(0.05f, 0.05f, 0.7f), new Color(0.6f, 0.6f, 0.6f), false);
         }
-        Util.SharedPrim(PrimitiveType.Cube, "Hatch", b, new Vector3(x + w / 5f, h + 0.3f, z - d / 5f), new Vector3(1.0f, 0.3f, 1.0f), new Color(0.22f, 0.24f, 0.25f), false);
+        // roof hatch: a way down into the building (and a ladder up inside)
+        float hx = x + w / 2f - 1.0f, hz = z + d / 2f - 1.0f;
+        Util.SharedPrim(PrimitiveType.Cube, "HatchFrame", b, new Vector3(hx, h + 0.25f, hz), new Vector3(1.3f, 0.2f, 1.3f), new Color(0.2f, 0.2f, 0.21f), false);
+        Util.SharedPrim(PrimitiveType.Cube, "Hatch", b, new Vector3(hx, h + 0.38f, hz), new Vector3(1.0f, 0.1f, 1.0f), new Color(0.3f, 0.22f, 0.1f), false);
+        Util.SharedPrim(PrimitiveType.Cube, "HatchMark", b, new Vector3(hx, h + 0.45f, hz), new Vector3(0.25f, 0.04f, 0.25f), new Color(1f, 0.6f, 0.1f), true);
+        World.Hatch ht = new World.Hatch();
+        ht.roofPoint = new Vector3(hx, h + 0.16f, hz);
+        ht.roofLand = new Vector3(x + w / 2f - 2.6f, h + 0.4f, z + d / 2f - 2.6f);
+        ht.innerPoint = new Vector3(x + w / 2f - 1.0f, 0.1f, hz);
+        ht.innerLand = new Vector3(x + w / 2f - 2.0f, 0.15f, hz - 1.0f);
+        World.Hatches.Add(ht);
 
         // a reward for climbing up
         if (Random.value < 0.6f)
@@ -103,7 +113,6 @@ public static class Details
         Util.SharedPrim(PrimitiveType.Cube, "FrameB", b, new Vector3(p.x, p.y - 0.78f, zf), new Vector3(1.5f, 0.1f, 0.1f), frame, false);
         Util.SharedPrim(PrimitiveType.Cube, "FrameL", b, new Vector3(p.x - 0.7f, p.y, zf), new Vector3(0.1f, 1.6f, 0.1f), frame, false);
         Util.SharedPrim(PrimitiveType.Cube, "FrameR", b, new Vector3(p.x + 0.7f, p.y, zf), new Vector3(0.1f, 1.6f, 0.1f), frame, false);
-        Util.SharedPrim(PrimitiveType.Cube, "Mullion", b, new Vector3(p.x, p.y, zf), new Vector3(0.06f, 1.5f, 0.08f), frame, false);
 
         float r = Random.value;
         if (r < 0.22f)   // boarded up
@@ -156,6 +165,15 @@ public static class Details
         chair.transform.rotation = Quaternion.Euler(70f, 20f, 0f);
         Util.SharedPrim(PrimitiveType.Cylinder, "LampCable", b, new Vector3(x, 3.2f, z), new Vector3(0.02f, 0.3f, 0.02f), new Color(0.1f, 0.1f, 0.1f), false);
         Util.SharedPrim(PrimitiveType.Sphere, "LampBulb", b, new Vector3(x, 2.85f, z), new Vector3(0.3f, 0.3f, 0.3f), new Color(1f, 0.9f, 0.65f), true);
+
+        // ladder up to the roof hatch (north-east corner) and the dark opening in the ceiling
+        float lx = x + w / 2f - 0.55f, lzz = z + d / 2f - 1.0f;
+        Color rail = new Color(0.5f, 0.42f, 0.22f);
+        Util.SharedPrim(PrimitiveType.Cube, "InRail", b, new Vector3(lx, 1.75f, lzz - 0.3f), new Vector3(0.06f, 3.5f, 0.06f), rail, false);
+        Util.SharedPrim(PrimitiveType.Cube, "InRail", b, new Vector3(lx, 1.75f, lzz + 0.3f), new Vector3(0.06f, 3.5f, 0.06f), rail, false);
+        for (float ry = 0.4f; ry < 3.4f; ry += 0.4f)
+            Util.SharedPrim(PrimitiveType.Cube, "InRung", b, new Vector3(lx, ry, lzz), new Vector3(0.05f, 0.05f, 0.62f), rail, false);
+        Util.SharedPrim(PrimitiveType.Cube, "Opening", b, new Vector3(x + w / 2f - 1.0f, 3.39f, lzz), new Vector3(1.1f, 0.02f, 1.1f), new Color(0.01f, 0.01f, 0.01f), false);
 
         // green exit sign by the door
         Util.SharedPrim(PrimitiveType.Cube, "ExitBox", b, new Vector3(dx, 3.15f, z - d / 2f + 0.5f), new Vector3(0.7f, 0.22f, 0.05f), new Color(0.1f, 0.6f, 0.2f), true);
