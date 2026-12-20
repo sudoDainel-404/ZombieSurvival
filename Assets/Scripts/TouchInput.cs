@@ -12,11 +12,11 @@ public class TouchInput : MonoBehaviour
     public Vector2 move;
     public Vector2 look;
     public bool attack, sprint, jumpDown;
-    public bool swapDown, bagDown, healDown, useDown;   // one-shot buttons
+    public bool swapDown, bagDown, healDown, useDown, throwDown, aimDown;   // one-shot buttons
 
     int stickId = -1, lookId = -1, attackId = -1, sprintId = -1;
     Vector2 stickOrigin, stickPos;
-    Rect rAttack, rJump, rSprint, rBag, rSwap, rHeal, rUse;
+    Rect rAttack, rJump, rSprint, rBag, rSwap, rHeal, rUse, rThrow, rAim;
     GUIStyle btnStyle;
 
     float Scale { get { return Screen.height / 720f; } }
@@ -30,6 +30,8 @@ public class TouchInput : MonoBehaviour
         rSwap = new Rect(vw - 250f, 110f, 72f, 60f);
         rHeal = new Rect(vw - 170f, 110f, 72f, 60f);
         rUse = new Rect(vw - 90f, 110f, 72f, 60f);
+        rThrow = new Rect(vw - 90f, 180f, 72f, 60f);
+        rAim = new Rect(vw - 190f, 350f, 110f, 110f);
     }
 
     Vector2 ToVirtual(Vector2 p)
@@ -41,7 +43,7 @@ public class TouchInput : MonoBehaviour
     {
         move = Vector2.zero;
         look = Vector2.zero;
-        jumpDown = swapDown = bagDown = healDown = useDown = false;
+        jumpDown = swapDown = bagDown = healDown = useDown = throwDown = aimDown = false;
         if (!Active)
         {
             attack = false;
@@ -73,6 +75,8 @@ public class TouchInput : MonoBehaviour
                 else if (rSwap.Contains(v)) swapDown = true;
                 else if (rHeal.Contains(v)) healDown = true;
                 else if (rUse.Contains(v)) useDown = true;
+                else if (rThrow.Contains(v)) throwDown = true;
+                else if (rAim.Contains(v)) aimDown = true;
                 else if (rSprint.Contains(v)) sprintId = t.fingerId;
                 else if (v.x < vw * 0.4f)
                 {
@@ -139,6 +143,8 @@ public class TouchInput : MonoBehaviour
         DrawButton(rSwap, "SWAP", false);
         DrawButton(rHeal, "HEAL", false);
         DrawButton(rUse, "USE", false);
+        DrawButton(rThrow, "THROW", false);
+        DrawButton(rAim, "AIM", GameManager.Instance != null && GameManager.Instance.player != null && GameManager.Instance.player.aiming);
     }
 
     void DrawButton(Rect r, string text, bool pressed)

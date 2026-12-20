@@ -89,19 +89,21 @@ public static class Details
         World.Hatches.Add(ht);
 
         // a reward for climbing up
-        if (Random.value < 0.6f)
-        {
-            PickupKind k = Pick3();
-            Pickup.Spawn(new Vector3(x + Random.Range(-w / 3f, w / 3f), h + 0.7f, z + Random.Range(-d / 3f, d / 3f)), k, k == PickupKind.Medkit ? 1 : (k == PickupKind.Shells ? 4 : 8), WeaponType.Bat, 0f);
-        }
+        if (Random.value < 0.7f)
+            Pickup.SpawnRandom(new Vector3(x + Random.Range(-w / 3f, w / 3f), h + 0.7f, z + Random.Range(-d / 3f, d / 3f)), 0f);
     }
 
-    static PickupKind Pick3()
+    // items lying around the streets and lots
+    public static void ScatterLoot()
     {
-        float r = Random.value;
-        if (r < 0.35f) return PickupKind.Medkit;
-        if (r < 0.7f) return PickupKind.PistolAmmo;
-        return PickupKind.Shells;
+        int n = 0, tries = 0;
+        while (n < 55 && tries++ < 400)
+        {
+            Vector3 p = new Vector3(Random.Range(-World.Half + 4f, World.Half - 4f), 0.5f, Random.Range(-World.Half + 4f, World.Half - 4f));
+            if (p.magnitude < 6f || World.IsBlocked(p, 0.8f) || World.InSafeZone(p)) continue;
+            Pickup.SpawnRandom(p, 0f);
+            n++;
+        }
     }
 
     // frame, cross bars and damage for one window

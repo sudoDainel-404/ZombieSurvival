@@ -11,6 +11,12 @@ public class Player : MonoBehaviour
 {
     public float health = 100f;
     public float stamina = 100f;
+    public float armor;                 // absorbs part of the damage (0..100)
+    public float boostT;                // energy drink time left
+    float throwCd;
+    public float aimK;                  // 0 = hip, 1 = fully aimed
+    public bool aiming { get { return aimHeld && Weapons.Get(current).ranged; } }
+    bool aimHeld, aimToggle, prevAttack;
     public float hurt;                  // red screen flash (0..1)
     public float hitMarker;             // shows when a shot or swing connects
     public Camera cam;
@@ -24,9 +30,9 @@ public class Player : MonoBehaviour
 
     CharacterController cc;
     Light flashlight, muzzle;
-    Transform[] vm = new Transform[5];  // first-person model of each weapon
-    Vector3[] restPos = new Vector3[5];
-    Vector3[] restRot = new Vector3[5];
+    Transform[] vm = new Transform[9];  // first-person model of each weapon
+    Vector3[] restPos = new Vector3[9];
+    Vector3[] restRot = new Vector3[9];
     float yaw, pitch, velY;
     float cooldown;
     float swingT = 1f;
@@ -126,6 +132,48 @@ public class Player : MonoBehaviour
         Util.Prim(PrimitiveType.Cube, "Blade", mach, new Vector3(0f, 0f, 0.5f), new Vector3(0.025f, 0.11f, 0.62f), steel, false);
         Hand(mach, new Vector3(0f, 0f, 0.05f), new Vector3(0.25f, -0.35f, -0.9f));
 
+        // crowbar
+        Transform bar = MakePivot("Crowbar", 5, new Vector3(0.38f, -0.32f, 0.45f), new Vector3(-45f, 0f, 0f));
+        Util.Prim(PrimitiveType.Cube, "Shaft", bar, new Vector3(0f, 0f, 0.35f), new Vector3(0.05f, 0.05f, 0.85f), new Color(0.6f, 0.12f, 0.1f), false);
+        GameObject hook = Util.Prim(PrimitiveType.Cube, "Hook", bar, new Vector3(0f, 0.05f, 0.78f), new Vector3(0.05f, 0.05f, 0.18f), new Color(0.6f, 0.12f, 0.1f), false);
+        hook.transform.localRotation = Quaternion.Euler(-35f, 0f, 0f);
+        Util.Prim(PrimitiveType.Cube, "Claw", bar, new Vector3(0f, 0f, -0.05f), new Vector3(0.05f, 0.05f, 0.12f), new Color(0.7f, 0.7f, 0.72f), false);
+        Hand(bar, new Vector3(0f, 0f, 0.1f), new Vector3(0.25f, -0.35f, -0.9f));
+
+        // submachine gun
+        Transform smg = MakePivot("Smg", 6, new Vector3(0.28f, -0.22f, 0.5f), Vector3.zero);
+        Util.Prim(PrimitiveType.Cube, "Body", smg, new Vector3(0f, 0.02f, 0.2f), new Vector3(0.07f, 0.1f, 0.5f), darkSteel, false);
+        Util.Prim(PrimitiveType.Cube, "Barrel", smg, new Vector3(0f, 0.03f, 0.52f), new Vector3(0.035f, 0.035f, 0.2f), steel * 0.6f, false);
+        Util.Prim(PrimitiveType.Cube, "Mag", smg, new Vector3(0f, -0.13f, 0.18f), new Vector3(0.05f, 0.2f, 0.07f), grip, false);
+        Util.Prim(PrimitiveType.Cube, "Stock", smg, new Vector3(0f, 0.0f, -0.12f), new Vector3(0.05f, 0.07f, 0.22f), grip, false);
+        Hand(smg, new Vector3(0f, -0.09f, 0.0f), new Vector3(0.25f, -0.2f, -0.95f));
+        Hand(smg, new Vector3(0f, -0.05f, 0.34f), new Vector3(-0.3f, -0.3f, -0.9f));
+
+        // hunting rifle with scope
+        Transform rifle = MakePivot("Rifle", 7, new Vector3(0.3f, -0.26f, 0.45f), Vector3.zero);
+        Util.Prim(PrimitiveType.Cube, "Barrel", rifle, new Vector3(0f, 0.03f, 0.62f), new Vector3(0.04f, 0.04f, 1.0f), darkSteel, false);
+        Util.Prim(PrimitiveType.Cube, "Receiver", rifle, new Vector3(0f, 0.0f, 0.1f), new Vector3(0.07f, 0.1f, 0.4f), darkSteel, false);
+        Util.Prim(PrimitiveType.Cube, "Stock", rifle, new Vector3(0f, -0.03f, -0.22f), new Vector3(0.07f, 0.13f, 0.45f), wood, false);
+        Util.Prim(PrimitiveType.Cube, "Scope", rifle, new Vector3(0f, 0.1f, 0.15f), new Vector3(0.05f, 0.05f, 0.3f), new Color(0.05f, 0.05f, 0.06f), false);
+        Util.GlowPrim(PrimitiveType.Cube, "Lens", rifle, new Vector3(0f, 0.1f, 0.31f), new Vector3(0.04f, 0.04f, 0.01f), new Color(0.3f, 0.5f, 1f));
+        Hand(rifle, new Vector3(0f, -0.1f, 0.0f), new Vector3(0.3f, -0.3f, -0.9f));
+        Hand(rifle, new Vector3(0f, -0.06f, 0.5f), new Vector3(-0.3f, -0.45f, -0.85f));
+
+        // SVD Dragunov: long wooden rifle with a PSO scope
+        Transform svd = MakePivot("Svd", 8, new Vector3(0.3f, -0.26f, 0.45f), Vector3.zero);
+        Util.Prim(PrimitiveType.Cube, "Barrel", svd, new Vector3(0f, 0.04f, 0.8f), new Vector3(0.035f, 0.035f, 1.2f), darkSteel, false);
+        Util.Prim(PrimitiveType.Cube, "FlashHider", svd, new Vector3(0f, 0.04f, 1.42f), new Vector3(0.05f, 0.05f, 0.1f), grip, false);
+        Util.Prim(PrimitiveType.Cube, "Handguard", svd, new Vector3(0f, 0.0f, 0.55f), new Vector3(0.07f, 0.08f, 0.5f), wood, false);
+        Util.Prim(PrimitiveType.Cube, "Receiver", svd, new Vector3(0f, 0.01f, 0.1f), new Vector3(0.07f, 0.1f, 0.4f), darkSteel, false);
+        Util.Prim(PrimitiveType.Cube, "StockTop", svd, new Vector3(0f, 0.0f, -0.25f), new Vector3(0.05f, 0.1f, 0.35f), wood, false);
+        Util.Prim(PrimitiveType.Cube, "StockHole", svd, new Vector3(0f, -0.07f, -0.2f), new Vector3(0.05f, 0.06f, 0.25f), wood, false);
+        Util.Prim(PrimitiveType.Cube, "Cheek", svd, new Vector3(0f, 0.08f, -0.2f), new Vector3(0.05f, 0.04f, 0.2f), grip, false);
+        Util.Prim(PrimitiveType.Cube, "Mount", svd, new Vector3(0f, 0.08f, 0.12f), new Vector3(0.04f, 0.03f, 0.3f), darkSteel, false);
+        Util.Prim(PrimitiveType.Cylinder, "Scope", svd, new Vector3(0f, 0.12f, 0.12f), new Vector3(0.055f, 0.14f, 0.055f), new Color(0.05f, 0.05f, 0.06f), false).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        Util.GlowPrim(PrimitiveType.Cube, "Lens", svd, new Vector3(0f, 0.12f, 0.27f), new Vector3(0.05f, 0.05f, 0.01f), new Color(0.3f, 0.5f, 1f));
+        Hand(svd, new Vector3(0f, -0.08f, 0.0f), new Vector3(0.3f, -0.3f, -0.9f));
+        Hand(svd, new Vector3(0f, -0.06f, 0.55f), new Vector3(-0.3f, -0.45f, -0.85f));
+
         // fire axe
         Transform axe = MakePivot("Axe", 2, new Vector3(0.4f, -0.34f, 0.4f), new Vector3(-45f, 0f, 0f));
         Util.Prim(PrimitiveType.Cube, "Handle", axe, new Vector3(0f, 0f, 0.4f), new Vector3(0.05f, 0.05f, 0.95f), wood, false);
@@ -173,7 +221,13 @@ public class Player : MonoBehaviour
         swingT = 1f;
         cooldown = Mathf.Max(cooldown, 0.25f);
         if (flashT != null)
-            flashT.localPosition = t == WeaponType.Pistol ? new Vector3(0.28f, -0.19f, 0.85f) : new Vector3(0.3f, -0.21f, 1.0f);
+        {
+            if (t == WeaponType.Pistol) flashT.localPosition = new Vector3(0.28f, -0.19f, 0.85f);
+            else if (t == WeaponType.Smg) flashT.localPosition = new Vector3(0.28f, -0.19f, 1.05f);
+            else if (t == WeaponType.Rifle) flashT.localPosition = new Vector3(0.3f, -0.23f, 1.5f);
+            else if (t == WeaponType.Svd) flashT.localPosition = new Vector3(0.3f, -0.22f, 1.95f);
+            else flashT.localPosition = new Vector3(0.3f, -0.21f, 1.0f);
+        }
     }
 
     void CycleWeapon(int dir)
@@ -196,15 +250,21 @@ public class Player : MonoBehaviour
                        + new Vector3(sway.x, sway.y, 0f)
                        + new Vector3(0f, Mathf.Sin(Time.time * 1.6f) * 0.003f, 0f);   // breathing
 
+        // aiming moves the gun to the middle of the screen; the SVD hides behind the scope view
+        Vector3 ads = Vector3.Lerp(Vector3.zero, new Vector3(-restPos[i].x, 0.07f, -0.1f), aimK);
+        bool hidden = current == WeaponType.Svd && aimK > 0.7f;
+        t.gameObject.SetActive(!hidden);
+        if (aimK > 0.1f) idle *= 0.25f;
+
         if (def.ranged)
         {
             // recoil: kick back and up
-            t.localPosition = restPos[i] + idle + new Vector3(0f, 0.02f * k, -0.12f * k);
+            t.localPosition = restPos[i] + idle + ads + new Vector3(0f, 0.02f * k, -0.12f * k);
             t.localRotation = Quaternion.Euler(-10f * k, 0f, 0f);
         }
         else
         {
-            t.localPosition = restPos[i] + idle;
+            t.localPosition = restPos[i] + idle + ads;
             t.localRotation = Quaternion.Euler(Mathf.Lerp(restRot[i].x, restRot[i].x + 95f, k), Mathf.Lerp(0f, -25f, k), 0f);
         }
 
@@ -212,7 +272,7 @@ public class Player : MonoBehaviour
         muzzle.intensity = muzzleT > 0f ? 3.5f : 0f;
         if (flashT != null)
         {
-            bool on = muzzleT > 0f && def.ranged;
+            bool on = muzzleT > 0f && def.ranged && !(current == WeaponType.Svd && aimK > 0.7f);
             flashT.gameObject.SetActive(on);
             if (on) flashT.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 90f));
         }
@@ -233,9 +293,13 @@ public class Player : MonoBehaviour
             cooldown = def.cooldown;
             swingT = 0f;
             muzzleT = 0.07f;
-            Sfx.Play2D(current == WeaponType.Shotgun ? Sfx.Shotgun : Sfx.Pistol, 0.9f, Random.Range(0.95f, 1.05f));
+            if (current == WeaponType.Shotgun) Sfx.Play2D(Sfx.Shotgun, 0.9f, Random.Range(0.95f, 1.05f));
+            else if (current == WeaponType.Rifle) Sfx.Play2D(Sfx.Shotgun, 0.9f, Random.Range(1.25f, 1.4f));
+            else if (current == WeaponType.Svd) { Sfx.Play2D(Sfx.Shotgun, 1f, Random.Range(1.5f, 1.6f)); Sfx.Play2D(Sfx.Pistol, 0.7f, 0.7f); }
+            else if (current == WeaponType.Smg) Sfx.Play2D(Sfx.Pistol, 0.6f, Random.Range(1.15f, 1.35f));
+            else Sfx.Play2D(Sfx.Pistol, 0.9f, Random.Range(0.95f, 1.05f));
             Fire(def);
-            GameManager.Instance.AlertNoise(transform.position, 45f);
+            GameManager.Instance.AlertNoise(transform.position, current == WeaponType.Svd ? 90f : (current == WeaponType.Rifle ? 70f : (current == WeaponType.Smg ? 50f : 45f)));
         }
         else
         {
@@ -253,7 +317,8 @@ public class Player : MonoBehaviour
         Transform c = cam.transform;
         for (int p = 0; p < def.pellets; p++)
         {
-            Quaternion rot = c.rotation * Quaternion.Euler(Random.Range(-def.spread, def.spread), Random.Range(-def.spread, def.spread), 0f);
+            float sp = def.spread * Mathf.Lerp(1f, current == WeaponType.Shotgun ? 0.6f : 0.2f, aimK);   // aiming is more accurate
+            Quaternion rot = c.rotation * Quaternion.Euler(Random.Range(-sp, sp), Random.Range(-sp, sp), 0f);
             Vector3 dir = rot * Vector3.forward;
 
             RaycastHit hit;
@@ -311,32 +376,156 @@ public class Player : MonoBehaviour
         Sfx.Play2D(Sfx.Pickup, 0.7f, 1f);
         switch (kind)
         {
-            case PickupKind.Medkit:
-                inv.medkits += amount;
-                return "Medkit";
-            case PickupKind.PistolAmmo:
-                inv.pistolAmmo += amount;
-                return amount + " pistol ammo";
-            case PickupKind.Shells:
-                inv.shells += amount;
-                return amount + " shotgun shells";
+            case PickupKind.Medkit: inv.medkits += amount; return "Medkit";
+            case PickupKind.Bandage: inv.bandages += amount; return amount + " bandage" + (amount > 1 ? "s" : "");
+            case PickupKind.Energy: inv.energy += amount; return "Energy drink";
+            case PickupKind.Grenade: inv.grenades += amount; return "Grenade";
+            case PickupKind.Molotov: inv.molotovs += amount; return amount > 1 ? amount + " molotovs" : "Molotov";
+            case PickupKind.Vest: inv.vests += amount; return "Armor vest";
+            case PickupKind.PistolAmmo: inv.pistolAmmo += amount; return amount + " pistol ammo";
+            case PickupKind.Shells: inv.shells += amount; return amount + " shotgun shells";
+            case PickupKind.RifleAmmo: inv.rifleAmmo += amount; return amount + " rifle rounds";
         }
 
         WeaponDef def = Weapons.Get(w);
         if (!inv.owned[(int)w])
         {
             inv.owned[(int)w] = true;
-            if (def.ranged) inv.AddAmmo(def.ammo, def.ammo == AmmoType.Pistol ? 8 : 4);   // comes loaded
+            if (def.ranged) inv.AddAmmo(def.ammo, StartAmmo(def));   // comes loaded
             SetWeapon(w);
             return def.name;
         }
         if (def.ranged)
         {
-            int n = def.ammo == AmmoType.Pistol ? 8 : 4;
+            int n = StartAmmo(def);
             inv.AddAmmo(def.ammo, n);
-            return n + (def.ammo == AmmoType.Pistol ? " pistol ammo" : " shotgun shells");
+            return n + " " + (def.ammo == AmmoType.Pistol ? "pistol ammo" : (def.ammo == AmmoType.Shells ? "shotgun shells" : "rifle rounds"));
         }
         return def.name + " (already owned)";
+    }
+
+    public static float ZoomFov(WeaponType t)
+    {
+        switch (t)
+        {
+            case WeaponType.Pistol: return 62f;
+            case WeaponType.Smg: return 60f;
+            case WeaponType.Shotgun: return 64f;
+            case WeaponType.Rifle: return 42f;
+            case WeaponType.Svd: return 14f;
+        }
+        return 75f;
+    }
+
+    // ---- dropping items from the inventory ----
+    Vector3 DropPoint() { return transform.position + transform.forward * 2.3f + Vector3.up * 0.5f; }
+
+    public void DropItem(PickupKind k, int amount)
+    {
+        int have = 0;
+        switch (k)
+        {
+            case PickupKind.Medkit: have = inv.medkits; break;
+            case PickupKind.Bandage: have = inv.bandages; break;
+            case PickupKind.Energy: have = inv.energy; break;
+            case PickupKind.Vest: have = inv.vests; break;
+            case PickupKind.Grenade: have = inv.grenades; break;
+            case PickupKind.Molotov: have = inv.molotovs; break;
+            case PickupKind.PistolAmmo: have = inv.pistolAmmo; break;
+            case PickupKind.Shells: have = inv.shells; break;
+            case PickupKind.RifleAmmo: have = inv.rifleAmmo; break;
+        }
+        amount = Mathf.Min(amount, have);
+        if (amount <= 0) return;
+        switch (k)
+        {
+            case PickupKind.Medkit: inv.medkits -= amount; break;
+            case PickupKind.Bandage: inv.bandages -= amount; break;
+            case PickupKind.Energy: inv.energy -= amount; break;
+            case PickupKind.Vest: inv.vests -= amount; break;
+            case PickupKind.Grenade: inv.grenades -= amount; break;
+            case PickupKind.Molotov: inv.molotovs -= amount; break;
+            case PickupKind.PistolAmmo: inv.pistolAmmo -= amount; break;
+            case PickupKind.Shells: inv.shells -= amount; break;
+            case PickupKind.RifleAmmo: inv.rifleAmmo -= amount; break;
+        }
+        Pickup.Spawn(DropPoint(), k, amount, WeaponType.Bat, 0f);
+    }
+
+    public void DropWeapon(WeaponType w)
+    {
+        if (w == WeaponType.Bat || !inv.owned[(int)w]) return;
+        inv.owned[(int)w] = false;
+        if (current == w) SetWeapon(WeaponType.Bat);
+        Pickup.Spawn(DropPoint(), PickupKind.Weapon, 1, w, 0f);
+    }
+
+    static int StartAmmo(WeaponDef def)
+    {
+        if (def.ammo == AmmoType.Pistol) return def.name == "SMG" ? 24 : 8;
+        if (def.ammo == AmmoType.Shells) return 4;
+        return def.name.StartsWith("SVD") ? 6 : 5;
+    }
+
+    // ---- consumables ----
+    public void UseBandage()
+    {
+        GameManager gm = GameManager.Instance;
+        if (inv.bandages <= 0) { gm.ShowBanner("No bandages"); return; }
+        if (health >= 100f) { gm.ShowBanner("Health is full"); return; }
+        inv.bandages--;
+        Heal(20f);
+        Sfx.Play2D(Sfx.Pickup, 0.7f, 0.8f);
+        gm.ShowBanner("Used a bandage (+20 HP)");
+    }
+
+    // best heal for the situation (used by the HEAL button)
+    public void SmartHeal()
+    {
+        if (health < 55f && inv.medkits > 0) UseMedkit();
+        else if (inv.bandages > 0) UseBandage();
+        else UseMedkit();
+    }
+
+    public void UseEnergy()
+    {
+        GameManager gm = GameManager.Instance;
+        if (inv.energy <= 0) { gm.ShowBanner("No energy drinks"); return; }
+        inv.energy--;
+        boostT = 25f;
+        stamina = 100f;
+        Sfx.Play2D(Sfx.Pickup, 0.8f, 1.4f);
+        gm.ShowBanner("Energy drink: faster and no stamina loss for 25 s");
+    }
+
+    public void UseVest()
+    {
+        GameManager gm = GameManager.Instance;
+        if (inv.vests <= 0) { gm.ShowBanner("No armor vests"); return; }
+        if (armor >= 99f) { gm.ShowBanner("Armor is already full"); return; }
+        inv.vests--;
+        armor = 100f;
+        Sfx.Play2D(Sfx.Pickup, 0.8f, 0.7f);
+        gm.ShowBanner("Armor vest on (absorbs 60% of damage)");
+    }
+
+    // throws a grenade, or a molotov if there are no grenades
+    public void ThrowItem() { ThrowType(inv.grenades <= 0); }
+
+    public void ThrowType(bool wantMolotov)
+    {
+        GameManager gm = GameManager.Instance;
+        if (throwCd > 0f) return;
+        bool molotov;
+        if (!wantMolotov && inv.grenades > 0) { inv.grenades--; molotov = false; }
+        else if (wantMolotov && inv.molotovs > 0) { inv.molotovs--; molotov = true; }
+        else { gm.ShowBanner("Nothing to throw"); return; }
+
+        throwCd = 0.8f;
+        Transform c = cam.transform;
+        Thrown.Throw(c.position + c.forward * 0.9f, c.forward, molotov);
+        Sfx.Play2D(Sfx.Swing, 0.7f, 0.7f);
+        swingT = 0f;
     }
 
     public void UseMedkit()
@@ -357,6 +546,12 @@ public class Player : MonoBehaviour
     public void TakeDamage(float d)
     {
         if (GameManager.Instance.gameOver) return;
+        if (armor > 0f)
+        {
+            float absorbed = Mathf.Min(armor, d * 0.6f);
+            armor -= absorbed;
+            d -= absorbed;
+        }
         health -= d;
         hurt = 1f;
         Sfx.Play2D(Sfx.Hurt, 0.9f, Random.Range(0.9f, 1.05f));
@@ -380,6 +575,12 @@ public class Player : MonoBehaviour
         Grade gr = cam.GetComponent<Grade>();
         if (gr != null) gr.hurt = hurt;
 
+        // aiming: zoom in, slower movement, steadier shots
+        if (gm.gameOver || gm.inventoryOpen || gm.sleeping) { aimHeld = false; aimToggle = false; }
+        bool canAim = Weapons.Get(current).ranged && !climbing;
+        aimK = Mathf.MoveTowards(aimK, (aimHeld && canAim) ? 1f : 0f, 9f * dt);
+        cam.fieldOfView = Mathf.Lerp(75f, ZoomFov(current), aimK);
+
         UpdateViewModel(dt);
 
         // heartbeat when badly hurt
@@ -400,13 +601,15 @@ public class Player : MonoBehaviour
 
         // ---- read input ----
         Vector2 mv, lk;
-        bool sprint, jump, attack, interact, heal;
+        bool sprint, jump, attack, interact, heal, throwIt = false;
         int cycle = 0;
         if (TouchInput.Active)
         {
             TouchInput t = gm.touch;
             mv = t.move; lk = t.look; sprint = t.sprint; jump = t.jumpDown; attack = t.attack;
-            interact = t.useDown; heal = t.healDown;
+            interact = t.useDown; heal = t.healDown; throwIt = t.throwDown;
+            if (t.aimDown) aimToggle = !aimToggle;
+            aimHeld = aimToggle;
             if (t.swapDown) cycle = 1;
         }
         else
@@ -418,8 +621,13 @@ public class Player : MonoBehaviour
             attack = Input.GetMouseButton(0);
             interact = Input.GetKeyDown(KeyCode.E);
             heal = Input.GetKeyDown(KeyCode.H);
+            throwIt = Input.GetKeyDown(KeyCode.G);
+            aimHeld = Input.GetMouseButton(1) && Cursor.lockState == CursorLockMode.Locked;
+            if (Input.GetKeyDown(KeyCode.B)) UseBandage();
+            if (Input.GetKeyDown(KeyCode.V)) UseEnergy();
+            if (Input.GetKeyDown(KeyCode.C)) UseVest();
 
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < inv.owned.Length; i++)
                 if (Input.GetKeyDown(KeyCode.Alpha1 + i) && inv.owned[i]) SetWeapon((WeaponType)i);
             float wheel = Input.GetAxis("Mouse ScrollWheel");
             if (wheel > 0.01f) cycle = 1;
@@ -438,15 +646,20 @@ public class Player : MonoBehaviour
             }
         }
         if (cycle != 0) CycleWeapon(cycle);
-        if (heal) UseMedkit();
+        if (heal) { if (TouchInput.Active) SmartHeal(); else UseMedkit(); }
+        if (throwIt) ThrowItem();
+        throwCd -= dt;
+        if (boostT > 0f) boostT -= dt;
 
         sway = Vector2.Lerp(sway, new Vector2(Mathf.Clamp(-lk.x * 0.004f, -0.05f, 0.05f), Mathf.Clamp(-lk.y * 0.004f, -0.04f, 0.04f)), 10f * dt);
 
-        // ---- look ----
+        // ---- look (slower when zoomed in) ----
+        lk *= Mathf.Lerp(1f, ZoomFov(current) / 75f, aimK);
         yaw += lk.x;
         pitch = Mathf.Clamp(pitch - lk.y, -80f, 80f);
         transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-        cam.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+        float breathe = aimK * (current == WeaponType.Svd ? 0.35f : 0.1f);   // scope sway
+        cam.transform.localRotation = Quaternion.Euler(pitch + Mathf.Sin(Time.time * 1.1f) * breathe, Mathf.Sin(Time.time * 0.8f + 1f) * breathe, 0f);
 
         // ---- nearby things (chest / ladder) ----
         nearChest = null;
@@ -528,6 +741,9 @@ public class Player : MonoBehaviour
 
         // ---- attack ----
         cooldown -= dt;
+        bool edge = attack && !prevAttack;
+        prevAttack = attack;
+        if (Weapons.Get(current).semiAuto) attack = edge;
         if (attack && cooldown <= 0f && !climbing)
             Attack();
     }
@@ -538,9 +754,11 @@ public class Player : MonoBehaviour
         if (dir.sqrMagnitude > 1f) dir.Normalize();
         bool moving = dir.sqrMagnitude > 0.01f;
 
-        bool running = sprint && moving && !exhausted && stamina > 0f;
+        bool running = sprint && moving && !exhausted && stamina > 0f && aimK < 0.3f;
         float speed = running ? 8f : 4.6f;
-        if (running) stamina -= 20f * dt;
+        if (boostT > 0f) speed *= 1.3f;
+        speed *= Mathf.Lerp(1f, 0.55f, aimK);
+        if (running && boostT <= 0f) stamina -= 20f * dt;
         else stamina = Mathf.Min(100f, stamina + 16f * dt);
         if (stamina <= 0f) { stamina = 0f; exhausted = true; }
         if (exhausted && stamina > 25f) exhausted = false;

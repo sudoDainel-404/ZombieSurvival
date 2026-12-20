@@ -1,10 +1,16 @@
-// What the player carries: owned weapons, medkits and ammo.
+// What the player carries: owned weapons, consumables, throwables and ammo.
 public class Inventory
 {
-    public bool[] owned = new bool[5];
+    public bool[] owned = new bool[Weapons.All.Length];
     public int medkits = 1;
-    public int pistolAmmo;
+    public int bandages = 2;
+    public int energy;       // energy drinks
+    public int vests;        // armor vests
+    public int grenades;
+    public int molotovs;
+    public int pistolAmmo;   // also used by the SMG
     public int shells;
+    public int rifleAmmo;
 
     public Inventory()
     {
@@ -20,6 +26,7 @@ public class Inventory
     {
         if (a == AmmoType.Pistol) return pistolAmmo;
         if (a == AmmoType.Shells) return shells;
+        if (a == AmmoType.Rifle) return rifleAmmo;
         return 0;
     }
 
@@ -27,6 +34,7 @@ public class Inventory
     {
         if (a == AmmoType.Pistol) pistolAmmo += n;
         else if (a == AmmoType.Shells) shells += n;
+        else if (a == AmmoType.Rifle) rifleAmmo += n;
     }
 
     // returns false when there is no ammo left
@@ -34,6 +42,7 @@ public class Inventory
     {
         if (a == AmmoType.Pistol) { if (pistolAmmo <= 0) return false; pistolAmmo--; return true; }
         if (a == AmmoType.Shells) { if (shells <= 0) return false; shells--; return true; }
+        if (a == AmmoType.Rifle) { if (rifleAmmo <= 0) return false; rifleAmmo--; return true; }
         return true;   // melee
     }
 

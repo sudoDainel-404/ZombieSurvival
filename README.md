@@ -30,8 +30,11 @@ A small 3D first-person survival game in the style of Dying Light, built with Un
 - **Safe houses:** there are exactly four, one in each corner of the city (follow the purple arrow to the nearest). Eight UV floodlights surround each and no zombie can step into the light. You heal slowly inside the zone.
 - **Beds:** each safe house has a bed. At night press E (USE) next to it to sleep and wake up in the morning with full health.
 - **Sound:** all sounds are generated in code: guns, melee, footsteps, zombie voices, wind, crickets at night, UV hum.
-- **Weapons:** Baseball Bat, Machete, Fire Axe (melee) and Pistol, Shotgun (ranged, need ammo, headshots deal double damage).
-- **Inventory:** equip weapons, use medkits and check ammo (Tab / BAG button). Hotbar at the bottom of the screen.
+- **Weapons (9):** Baseball Bat, Machete, Fire Axe, Crowbar (melee) and Pistol, SMG (automatic), Shotgun, Hunting Rifle, SVD Dragunov sniper rifle (ranged, need ammo, headshots deal double damage).
+- **Aiming:** hold the right mouse button (AIM button on Android) to zoom in, shoot more accurately and walk slower. The SVD has a real scope view with a reticle.
+- **Inventory:** a backpack grid in the style of Last Day on Earth (Tab / BAG button). Pick a slot to see details, then equip, use or drop the item. Hotbar with 9 slots at the bottom of the screen.
+- **Items:** Medkit (+40 HP), Bandage (+20 HP), Energy drink (25 s faster, no stamina loss), Armor vest (absorbs 60% of damage), Grenade (explodes after 2 s), Molotov (burning ground), and ammo for pistol/SMG, shotgun and rifle.
+- **Loot:** items lie around the streets and on rooftops, and chests give 3-4 random items. Strong zombies drop more.
 - **Buildings:** walk in through the doorway. Inside you find loot chests, weapons on tables, and some zombies.
 - **Dense city:** about 50 buildings on a 200 x 200 map. Many stand close together.
 - **Rooftop routes:** some close buildings are linked by a plank or a ladder laid across the gap, so you can cross from roof to roof.
@@ -47,9 +50,12 @@ A small 3D first-person survival game in the style of Dying Light, built with Un
 | Run | Shift | RUN button |
 | Jump | Space | JUMP button |
 | Attack | Left click | ATTACK button |
-| Select weapon | 1-5 / mouse wheel | SWAP button |
+| Aim | Hold right-click | AIM button (toggle) |
+| Select weapon | 1-9 / mouse wheel | SWAP button |
 | Search chest | E | USE button |
-| Use medkit | H | HEAL button |
+| Use medkit / bandage | H / B | HEAL button |
+| Energy drink / vest | V / C | Inventory |
+| Throw grenade or molotov | G | THROW button |
 | Inventory | Tab / I | BAG button |
 | Climb ladder | Push W at the ladder | Push joystick up |
 | Let go of ladder | Space / S | JUMP |
@@ -77,6 +83,7 @@ Assets/
     World.cs               City, hollow buildings, ladders
     Player.cs              Controller, weapons, ladder climbing
     Weapons.cs             Weapon definitions
+    Projectiles.cs         Grenades, molotovs, fire
     Inventory.cs           Weapons, medkits, ammo
     LootChest.cs           Searchable chests
     Zombie.cs              Zombie and volatile AI

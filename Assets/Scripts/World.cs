@@ -149,6 +149,7 @@ public static class World
         BuildDecor(root);
         Details.Streets(root);
         Details.Ground(root);
+        Details.ScatterLoot();
     }
 
     static void BuildGround(Transform root)
@@ -366,7 +367,7 @@ public static class World
             Util.Prim(PrimitiveType.Cube, "Table", b, new Vector3(tx, 0.55f, tz), new Vector3(1.7f, 0.9f, 0.9f), furniture, true);
             if (Random.value < 0.45f)   // a weapon waiting on the table
             {
-                WeaponType wt = (WeaponType)Random.Range(1, 5);
+                WeaponType wt = (WeaponType)Random.Range(1, Weapons.All.Length);
                 Pickup.Spawn(new Vector3(tx, 1.35f, tz), PickupKind.Weapon, 1, wt, 0f);
             }
 

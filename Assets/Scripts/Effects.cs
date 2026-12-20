@@ -78,6 +78,28 @@ public static class Effects
         Remember(hole, 50);
     }
 
+    // fireball, sparks and smoke
+    public static void Explosion(Vector3 p)
+    {
+        for (int i = 0; i < 22; i++)
+            Fly(p + Vector3.up * 0.3f, Random.onUnitSphere + Vector3.up * 0.6f, Random.value < 0.5f ? new Color(1f, 0.55f, 0.1f) : new Color(1f, 0.85f, 0.3f), true, Random.Range(0.12f, 0.3f), 9f, Random.Range(0.4f, 0.9f));
+        for (int i = 0; i < 12; i++)
+            Fly(p + Vector3.up * 0.3f, Random.onUnitSphere + Vector3.up, new Color(0.12f, 0.12f, 0.12f), false, Random.Range(0.2f, 0.45f), 5f, Random.Range(1f, 2f));
+
+        GameObject l = new GameObject("BoomLight");
+        l.transform.position = p + Vector3.up;
+        Light lt = l.AddComponent<Light>();
+        lt.color = new Color(1f, 0.7f, 0.3f);
+        lt.range = 22f;
+        lt.intensity = 8f;
+        lt.shadows = LightShadows.None;
+        Object.Destroy(l, 0.18f);
+
+        // scorch mark
+        GameObject scorch = Util.SharedPrim(PrimitiveType.Cylinder, "Scorch", null, new Vector3(p.x, 0.035f, p.z), new Vector3(3.2f, 0.005f, 3.2f), new Color(0.03f, 0.03f, 0.03f), false);
+        Remember(scorch, 50);
+    }
+
     public static void Tracer(Vector3 a, Vector3 b)
     {
         Vector3 d = b - a;

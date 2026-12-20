@@ -44,27 +44,26 @@ public class LootChest : MonoBehaviour
         lid.localRotation = Quaternion.Euler(-100f, 0f, 0f);
 
         List<string> found = new List<string>();
-        int rolls = Random.value < 0.4f ? 3 : 2;
+        int rolls = Random.value < 0.4f ? 4 : 3;
         for (int i = 0; i < rolls; i++)
         {
-            float r = Random.value;
-            if (r < 0.22f)
-                found.Add(p.Collect(PickupKind.Medkit, 1, WeaponType.Bat));
-            else if (r < 0.50f)
-                found.Add(p.Collect(PickupKind.PistolAmmo, Random.Range(6, 13), WeaponType.Bat));
-            else if (r < 0.68f)
-                found.Add(p.Collect(PickupKind.Shells, Random.Range(3, 7), WeaponType.Bat));
+            PickupKind k;
+            int amt;
+            if (Pickup.Roll(out k, out amt))
+            {
+                found.Add(p.Collect(k, amt, WeaponType.Bat));
+            }
             else
             {
                 // a weapon the player does not have yet; otherwise ammo
                 List<WeaponType> missing = new List<WeaponType>();
-                for (int w = 1; w < 5; w++)
+                for (int w = 1; w < p.inv.owned.Length; w++)
                     if (!p.inv.owned[w]) missing.Add((WeaponType)w);
 
                 if (missing.Count > 0)
                     found.Add(p.Collect(PickupKind.Weapon, 1, missing[Random.Range(0, missing.Count)]));
                 else
-                    found.Add(p.Collect(PickupKind.PistolAmmo, 8, WeaponType.Bat));
+                    found.Add(p.Collect(PickupKind.PistolAmmo, 10, WeaponType.Bat));
             }
         }
         return "Found: " + string.Join(", ", found.ToArray());
