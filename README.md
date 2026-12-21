@@ -32,8 +32,9 @@ A small 3D first-person survival game in the style of Dying Light, built with Un
 - **Sound:** all sounds are generated in code: guns, melee, footsteps, zombie voices, wind, crickets at night, UV hum.
 - **Weapons (9):** Baseball Bat, Machete, Fire Axe, Crowbar (melee) and Pistol, SMG (automatic), Shotgun, Hunting Rifle, SVD Dragunov sniper rifle (ranged, need ammo, headshots deal double damage).
 - **Aiming:** hold the right mouse button (AIM button on Android) to zoom in, shoot more accurately and walk slower. The SVD has a real scope view with a reticle.
+- **Reload and magazines:** press R (RELOAD button on Android). Pistol (12), SMG (30), Hunting Rifle (6) and SVD (10) use magazines; the shotgun loads shells one by one. A reload swaps in a spare full magazine. With no spare magazine it loads the rounds straight from the ammo box. Empty magazines are refilled from an ammo box in the backpack (FILL / FILL MAGS). An empty gun reloads automatically.
 - **Inventory:** a backpack grid in the style of Last Day on Earth (Tab / BAG button). Pick a slot to see details, then equip, use or drop the item. Hotbar with 9 slots at the bottom of the screen.
-- **Items:** Medkit (+40 HP), Bandage (+20 HP), Energy drink (25 s faster, no stamina loss), Armor vest (absorbs 60% of damage), Grenade (explodes after 2 s), Molotov (burning ground), and ammo for pistol/SMG, shotgun and rifle.
+- **Items:** Medkit (+40 HP), Bandage (+20 HP), Energy drink (25 s faster, no stamina loss), Armor vest (absorbs 60% of damage), Grenade (explodes after 2 s), Molotov (burning ground), ammo boxes for pistol/SMG, shotgun and rifle, and spare magazines.
 - **Loot:** items lie around the streets and on rooftops, and chests give 3-4 random items. Strong zombies drop more.
 - **Buildings:** walk in through the doorway. Inside you find loot chests, weapons on tables, and some zombies.
 - **Dense city:** about 50 buildings on a 200 x 200 map. Many stand close together.
@@ -51,6 +52,7 @@ A small 3D first-person survival game in the style of Dying Light, built with Un
 | Jump | Space | JUMP button |
 | Attack | Left click | ATTACK button |
 | Aim | Hold right-click | AIM button (toggle) |
+| Reload | R | RELOAD button |
 | Select weapon | 1-9 / mouse wheel | SWAP button |
 | Search chest | E | USE button |
 | Use medkit / bandage | H / B | HEAL button |

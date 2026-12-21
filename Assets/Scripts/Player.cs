@@ -17,6 +17,12 @@ public class Player : MonoBehaviour
     public float aimK;                  // 0 = hip, 1 = fully aimed
     public bool aiming { get { return aimHeld && Weapons.Get(current).ranged; } }
     bool aimHeld, aimToggle, prevAttack;
+
+    // reloading: 1 = swap in a full magazine, 2 = fill the gun from the ammo box, 3 = one shotgun shell
+    public bool reloading;
+    float reloadT, reloadDur;
+    int reloadMode;
+    public float reloadProgress { get { return reloading ? Mathf.Clamp01(reloadT / Mathf.Max(0.01f, reloadDur)) : 0f; } }
     public float hurt;                  // red screen flash (0..1)
     public float hitMarker;             // shows when a shot or swing connects
     public Camera cam;
@@ -216,6 +222,7 @@ public class Player : MonoBehaviour
     public void SetWeapon(WeaponType t)
     {
         current = t;
+        reloading = false;
         for (int i = 0; i < vm.Length; i++)
             if (vm[i] != null) vm[i].gameObject.SetActive(i == (int)t);
         swingT = 1f;
@@ -259,8 +266,9 @@ public class Player : MonoBehaviour
         if (def.ranged)
         {
             // recoil: kick back and up
-            t.localPosition = restPos[i] + idle + ads + new Vector3(0f, 0.02f * k, -0.12f * k);
-            t.localRotation = Quaternion.Euler(-10f * k, 0f, 0f);
+            float rl = reloading ? Mathf.Sin(reloadProgress * Mathf.PI) : 0f;   // gun dips while reloading
+            t.localPosition = restPos[i] + idle + ads + new Vector3(0.04f * rl, 0.02f * k - 0.2f * rl, -0.12f * k);
+            t.localRotation = Quaternion.Euler(-10f * k + 40f * rl, 0f, -14f * rl);
         }
         else
         {
@@ -283,11 +291,18 @@ public class Player : MonoBehaviour
         WeaponDef def = Weapons.Get(current);
         if (def.ranged)
         {
-            if (!inv.UseAmmo(def.ammo))
+            if (reloading)
+            {
+                // a shotgun can be fired between shells; everything else waits for the reload
+                if (def.tube && inv.loaded[(int)current] > 0) reloading = false;
+                else return;
+            }
+            if (!inv.Fire(current))
             {
                 cooldown = 0.5f;
                 Sfx.Play2D(Sfx.Click, 0.7f, 1f);
-                GameManager.Instance.ShowBanner("Out of ammo - " + def.name);
+                if (inv.fullMags[(int)current] > 0 || inv.AmmoFor(def.ammo) > 0) Reload();   // empty: reload automatically
+                else GameManager.Instance.ShowBanner("Out of ammo - " + def.name);
                 return;
             }
             cooldown = def.cooldown;
@@ -369,6 +384,77 @@ public class Player : MonoBehaviour
         }
     }
 
+    // ------------------------------------------------------------------ reload
+    public void Reload()
+    {
+        GameManager gm = GameManager.Instance;
+        WeaponDef def = Weapons.Get(current);
+        if (!def.ranged || reloading || climbing) return;
+        int w = (int)current;
+        if (inv.loaded[w] >= def.mag) { gm.ShowBanner("Magazine is full"); return; }
+
+        if (def.tube)
+        {
+            if (inv.shells <= 0) { gm.ShowBanner("No shells - find a box of shells"); return; }
+            reloadMode = 3;
+            reloadDur = def.reload;
+        }
+        else if (inv.fullMags[w] > 0)
+        {
+            reloadMode = 1;
+            reloadDur = def.reload;
+        }
+        else if (inv.AmmoFor(def.ammo) > 0)
+        {
+            // no spare magazine: load the rounds straight from the ammo box (slower)
+            reloadMode = 2;
+            reloadDur = def.reload * 1.5f;
+            gm.ShowBanner("No spare magazine - loading from the ammo box");
+        }
+        else
+        {
+            gm.ShowBanner(inv.emptyMags[w] > 0 ? "Magazines are empty - you need an ammo box" : "No magazines and no ammo");
+            return;
+        }
+        reloading = true;
+        reloadT = 0f;
+        aimToggle = false;
+        Sfx.Play2D(Sfx.Click, 0.8f, 0.6f);
+    }
+
+    void FinishReload()
+    {
+        WeaponDef def = Weapons.Get(current);
+        int w = (int)current;
+        if (reloadMode == 1)
+        {
+            int left = inv.loaded[w];
+            if (left > 0) inv.AddAmmo(def.ammo, left);   // rounds left in the old magazine go back to the ammo box
+            inv.emptyMags[w]++;
+            inv.fullMags[w]--;
+            inv.loaded[w] = def.mag;
+        }
+        else if (reloadMode == 2)
+        {
+            int take = Mathf.Min(def.mag - inv.loaded[w], inv.AmmoFor(def.ammo));
+            inv.AddAmmo(def.ammo, -take);
+            inv.loaded[w] += take;
+        }
+        else
+        {
+            inv.shells--;
+            inv.loaded[w]++;
+        }
+        Sfx.Play2D(Sfx.Click, 0.9f, reloadMode == 3 ? 1.1f : 0.8f);
+
+        if (reloadMode == 3 && inv.loaded[w] < def.mag && inv.shells > 0)
+        {
+            reloadT = 0f;   // next shell
+            return;
+        }
+        reloading = false;
+    }
+
     // ------------------------------------------------------------------ inventory
     // Adds an item and returns its name for the pickup message.
     public string Collect(PickupKind kind, int amount, WeaponType w)
@@ -385,13 +471,25 @@ public class Player : MonoBehaviour
             case PickupKind.PistolAmmo: inv.pistolAmmo += amount; return amount + " pistol ammo";
             case PickupKind.Shells: inv.shells += amount; return amount + " shotgun shells";
             case PickupKind.RifleAmmo: inv.rifleAmmo += amount; return amount + " rifle rounds";
+            case PickupKind.MagPistol:
+            case PickupKind.MagSmg:
+            case PickupKind.MagRifle:
+            case PickupKind.MagSvd:
+                WeaponType mw = Pickup.MagWeapon(kind);
+                inv.fullMags[(int)mw] += amount;
+                return Weapons.Get(mw).name + " magazine";
         }
 
         WeaponDef def = Weapons.Get(w);
         if (!inv.owned[(int)w])
         {
             inv.owned[(int)w] = true;
-            if (def.ranged) inv.AddAmmo(def.ammo, StartAmmo(def));   // comes loaded
+            if (def.ranged)
+            {
+                inv.loaded[(int)w] = def.mag;                              // comes loaded
+                if (Inventory.UsesMags(w)) inv.fullMags[(int)w] += 1;      // plus one spare magazine
+                inv.AddAmmo(def.ammo, StartAmmo(def));                     // and a little loose ammo
+            }
             SetWeapon(w);
             return def.name;
         }
@@ -434,6 +532,10 @@ public class Player : MonoBehaviour
             case PickupKind.PistolAmmo: have = inv.pistolAmmo; break;
             case PickupKind.Shells: have = inv.shells; break;
             case PickupKind.RifleAmmo: have = inv.rifleAmmo; break;
+            case PickupKind.MagPistol:
+            case PickupKind.MagSmg:
+            case PickupKind.MagRifle:
+            case PickupKind.MagSvd: have = inv.fullMags[(int)Pickup.MagWeapon(k)]; break;
         }
         amount = Mathf.Min(amount, have);
         if (amount <= 0) return;
@@ -448,6 +550,10 @@ public class Player : MonoBehaviour
             case PickupKind.PistolAmmo: inv.pistolAmmo -= amount; break;
             case PickupKind.Shells: inv.shells -= amount; break;
             case PickupKind.RifleAmmo: inv.rifleAmmo -= amount; break;
+            case PickupKind.MagPistol:
+            case PickupKind.MagSmg:
+            case PickupKind.MagRifle:
+            case PickupKind.MagSvd: inv.fullMags[(int)Pickup.MagWeapon(k)] -= amount; break;
         }
         Pickup.Spawn(DropPoint(), k, amount, WeaponType.Bat, 0f);
     }
@@ -578,7 +684,8 @@ public class Player : MonoBehaviour
         // aiming: zoom in, slower movement, steadier shots
         if (gm.gameOver || gm.inventoryOpen || gm.sleeping) { aimHeld = false; aimToggle = false; }
         bool canAim = Weapons.Get(current).ranged && !climbing;
-        aimK = Mathf.MoveTowards(aimK, (aimHeld && canAim) ? 1f : 0f, 9f * dt);
+        aimK = Mathf.MoveTowards(aimK, (aimHeld && canAim && !reloading) ? 1f : 0f, 9f * dt);
+        if (reloading && !gm.gameOver) { reloadT += dt; if (reloadT >= reloadDur) FinishReload(); }
         cam.fieldOfView = Mathf.Lerp(75f, ZoomFov(current), aimK);
 
         UpdateViewModel(dt);
@@ -611,6 +718,7 @@ public class Player : MonoBehaviour
             if (t.aimDown) aimToggle = !aimToggle;
             aimHeld = aimToggle;
             if (t.swapDown) cycle = 1;
+            if (t.reloadDown) Reload();
         }
         else
         {
@@ -623,6 +731,7 @@ public class Player : MonoBehaviour
             heal = Input.GetKeyDown(KeyCode.H);
             throwIt = Input.GetKeyDown(KeyCode.G);
             aimHeld = Input.GetMouseButton(1) && Cursor.lockState == CursorLockMode.Locked;
+            if (Input.GetKeyDown(KeyCode.R)) Reload();
             if (Input.GetKeyDown(KeyCode.B)) UseBandage();
             if (Input.GetKeyDown(KeyCode.V)) UseEnergy();
             if (Input.GetKeyDown(KeyCode.C)) UseVest();

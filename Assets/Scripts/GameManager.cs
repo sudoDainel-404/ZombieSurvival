@@ -378,6 +378,8 @@ public class GameManager : MonoBehaviour
                 GUI.matrix = m;
             }
 
+            DrawAmmo(vw, vh);
+
             if (!scoped)
             {
                 DrawHotbar(vw, vh);
@@ -403,7 +405,7 @@ public class GameManager : MonoBehaviour
 
         if (!TouchInput.Active && Time.timeSinceLevelLoad < 15f && !gameOver)
             GUI.Label(new Rect(20f, vh - 40f, 900f, 30f),
-                      "WASD move  Shift run  Click attack  1-9 weapons  Right-click aim  E use  H medkit  B bandage  V energy  C vest  G throw  Tab bag", label);
+                      "WASD move  Shift run  Click attack  1-9 weapons  Right-click aim  R reload  E use  H medkit  B bandage  V energy  C vest  G throw  Tab bag", label);
 
         if (repaint && touch != null && !gameOver)
             touch.Draw(vw);
@@ -460,6 +462,28 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    // ammo counter above the hotbar and a reload bar under the crosshair
+    void DrawAmmo(float vw, float vh)
+    {
+        WeaponDef d = Weapons.Get(player.current);
+        if (!d.ranged) return;
+        Inventory inv = player.inv;
+        int w = (int)player.current;
+        string spare = d.tube ? inv.shells + " shells" : inv.fullMags[w] + " mags";
+        string line = "AMMO " + inv.loaded[w] + "/" + d.mag + "   spare: " + spare + "   box: " + inv.AmmoFor(d.ammo);
+        if (!d.tube && inv.emptyMags[w] > 0) line += "   empty mags: " + inv.emptyMags[w];
+        if (!player.reloading && inv.loaded[w] < d.mag / 3 + 1 && !TouchInput.Active) line += "   [R] reload";
+        GUI.Label(new Rect(0f, vh - 144f, vw, 26f), line, center);
+
+        if (player.reloading)
+        {
+            float bw = 180f, bx = vw / 2f - bw / 2f, by = vh / 2f + 44f;
+            Fill(new Rect(bx - 2f, by - 2f, bw + 4f, 14f), new Color(0f, 0f, 0f, 0.6f));
+            Fill(new Rect(bx, by, bw * player.reloadProgress, 10f), new Color(1f, 0.8f, 0.2f, 0.95f));
+            GUI.Label(new Rect(0f, by + 12f, vw, 24f), "RELOADING", center);
+        }
+    }
+
     void DrawHotbar(float vw, float vh)
     {
         int n = Weapons.All.Length;
@@ -478,7 +502,7 @@ public class GameManager : MonoBehaviour
             GUI.Label(new Rect(r.x + 4f, r.y, 20f, 20f), (i + 1).ToString(), small);
             GUI.Label(r, has ? d.shortName : "-", center);
             if (has && d.ranged)
-                GUI.Label(new Rect(r.x, r.y + 38f, r.width, 20f), player.inv.AmmoFor(d.ammo).ToString(), center);
+                GUI.Label(new Rect(r.x, r.y + 38f, r.width, 20f), player.inv.loaded[i] + "|" + (d.tube ? player.inv.shells : player.inv.fullMags[i]), center);
         }
 
         // quick counts of consumables above the hotbar
@@ -511,6 +535,8 @@ public class GameManager : MonoBehaviour
         public WeaponType wt;
         public PickupKind kind;
         public bool ammo;
+        public bool empty;         // an empty spare magazine
+        public bool mag;           // a spare magazine (full or empty)
     }
 
     List<Slot> BuildSlots()
@@ -526,7 +552,7 @@ public class GameManager : MonoBehaviour
             sl.wt = (WeaponType)i;
             sl.name = d.name;
             sl.desc = d.ranged
-                ? "Damage " + (d.damage * d.pellets) + ". " + (d.semiAuto ? "Semi-automatic." : "Fully automatic.") + " Uses " + (d.ammo == AmmoType.Shells ? "shells" : (d.ammo == AmmoType.Rifle ? "rifle rounds" : "pistol ammo")) + ". Hold right-click to aim."
+                ? "Damage " + (d.damage * d.pellets) + ". " + (d.semiAuto ? "Semi-automatic." : "Fully automatic.") + " Uses " + (d.ammo == AmmoType.Shells ? "shells" : (d.ammo == AmmoType.Rifle ? "rifle rounds" : "pistol ammo")) + ". Hold right-click to aim. " + (d.tube ? "Holds " + d.mag + " shells, loaded one by one." : "Magazine: " + d.mag + " rounds. Press R to reload.")
                 : "Melee. Damage " + d.damage + ", reach " + d.range.ToString("0.0") + ". Costs stamina.";
             list.Add(sl);
         }
@@ -536,9 +562,19 @@ public class GameManager : MonoBehaviour
         AddItem(list, PickupKind.Vest, "Armor Vest", inv.vests, "Absorbs 60% of damage until it breaks.");
         AddItem(list, PickupKind.Grenade, "Grenade", inv.grenades, "Explodes 2 s after the throw. Big damage in 7 m. Hurts you too.");
         AddItem(list, PickupKind.Molotov, "Molotov", inv.molotovs, "Sets the ground on fire for 9 s.");
-        AddAmmo(list, PickupKind.PistolAmmo, "Pistol Ammo", inv.pistolAmmo, "For the pistol and the SMG.");
-        AddAmmo(list, PickupKind.Shells, "Shotgun Shells", inv.shells, "For the shotgun.");
-        AddAmmo(list, PickupKind.RifleAmmo, "Rifle Rounds", inv.rifleAmmo, "For the hunting rifle and the SVD.");
+        AddAmmo(list, PickupKind.PistolAmmo, "Pistol Ammo Box", inv.pistolAmmo, "Loose 9mm rounds for the pistol and the SMG. Use FILL MAGS to refill empty magazines. With no spare magazine, RELOAD loads straight from the box.");
+        AddAmmo(list, PickupKind.Shells, "Shotgun Shell Box", inv.shells, "Shells for the shotgun. Reload loads them one by one.");
+        AddAmmo(list, PickupKind.RifleAmmo, "Rifle Ammo Box", inv.rifleAmmo, "Loose rifle rounds for the hunting rifle and the SVD. Use FILL MAGS to refill empty magazines.");
+        for (int i = 0; i < Weapons.All.Length; i++)
+        {
+            WeaponType wt = (WeaponType)i;
+            if (!Inventory.UsesMags(wt)) continue;
+            WeaponDef md = Weapons.Get(wt);
+            if (inv.fullMags[i] > 0)
+                list.Add(new Slot { kind = Pickup.MagKind(wt), wt = wt, mag = true, name = md.name + " Magazine", count = inv.fullMags[i], desc = "Full magazine, " + md.mag + " rounds. Press R (or LOAD) to swap it in." });
+            if (inv.emptyMags[i] > 0)
+                list.Add(new Slot { kind = Pickup.MagKind(wt), wt = wt, mag = true, empty = true, name = "Empty " + md.name + " Mag", count = inv.emptyMags[i], desc = "Empty. Fill it from the ammo box (needs " + md.mag + " rounds)." });
+        }
         return list;
     }
 
@@ -612,6 +648,20 @@ public class GameManager : MonoBehaviour
                 Fill(new Rect(cx - 4f, cy - 20f, 8f, 14f), new Color(0.3f, 0.5f, 0.25f));
                 Fill(new Rect(cx - 5f, cy - 28f, 10f, 9f), new Color(1f, 0.6f, 0.1f));
                 break;
+            case PickupKind.MagPistol:
+            case PickupKind.MagSmg:
+            case PickupKind.MagRifle:
+            case PickupKind.MagSvd:
+            {
+                float mh = s.kind == PickupKind.MagPistol ? 34f : (s.kind == PickupKind.MagSmg ? 52f : 44f);
+                Matrix4x4 mm = GUI.matrix;
+                GUIUtility.RotateAroundPivot(s.kind == PickupKind.MagPistol ? 0f : 12f, new Vector2(cx, cy));
+                Fill(new Rect(cx - 11f, cy - mh / 2f, 22f, mh), new Color(0.2f, 0.21f, 0.24f));
+                Fill(new Rect(cx - 9f, cy - mh / 2f - 4f, 18f, 5f), s.empty ? new Color(0.35f, 0.35f, 0.38f) : new Color(0.85f, 0.7f, 0.25f));
+                if (!s.empty) Fill(new Rect(cx - 7f, cy - mh / 2f + 5f, 14f, mh - 10f), new Color(0.3f, 0.26f, 0.12f));
+                GUI.matrix = mm;
+                break;
+            }
             default:   // ammo: three bullets
                 Color brass = s.kind == PickupKind.Shells ? new Color(0.8f, 0.2f, 0.15f) : new Color(0.85f, 0.7f, 0.25f);
                 for (int i = -1; i <= 1; i++)
@@ -621,6 +671,13 @@ public class GameManager : MonoBehaviour
                 }
                 break;
         }
+    }
+
+    void FillMagsFrom(AmmoType a)
+    {
+        int n = player.inv.FillMags(a);
+        if (n > 0) { Sfx.Play2D(Sfx.Click, 0.9f, 0.7f); ShowBanner("Filled " + n + " magazine" + (n > 1 ? "s" : "")); }
+        else ShowBanner("Nothing to fill - need empty magazines and a full set of rounds in the ammo box");
     }
 
     void DrawInventory(float vw, float vh)
@@ -712,9 +769,26 @@ public class GameManager : MonoBehaviour
                     case PickupKind.Vest: main = "WEAR"; act = player.UseVest; break;
                     case PickupKind.Grenade: main = "THROW"; act = () => { ToggleInventory(); player.ThrowType(false); }; break;
                     case PickupKind.Molotov: main = "THROW"; act = () => { ToggleInventory(); player.ThrowType(true); }; break;
+                    case PickupKind.PistolAmmo: main = "FILL MAGS"; act = () => FillMagsFrom(AmmoType.Pistol); break;
+                    case PickupKind.RifleAmmo: main = "FILL MAGS"; act = () => FillMagsFrom(AmmoType.Rifle); break;
+                }
+                if (s.mag)
+                {
+                    WeaponType mw = s.wt;
+                    if (s.empty) { main = "FILL"; act = () => FillMagsFrom(Weapons.Get(mw).ammo); }
+                    else
+                    {
+                        main = "LOAD";
+                        act = () =>
+                        {
+                            if (!player.inv.Has(mw)) { ShowBanner("You do not have the " + Weapons.Get(mw).name); return; }
+                            if (player.current != mw) player.SetWeapon(mw);
+                            player.Reload();
+                        };
+                    }
                 }
                 if (main != null && GUI.Button(new Rect(dx + 10f, by, dw - 20f, 46f), main, btn)) act();
-                if (GUI.Button(new Rect(dx + 10f, by + 56f, dw - 20f, 40f), s.ammo ? "DROP " + Mathf.Min(10, s.count) : "DROP 1", btn))
+                if (!s.empty && GUI.Button(new Rect(dx + 10f, by + 56f, dw - 20f, 40f), s.ammo ? "DROP " + Mathf.Min(10, s.count) : "DROP 1", btn))
                     player.DropItem(s.kind, s.ammo ? 10 : 1);
             }
         }

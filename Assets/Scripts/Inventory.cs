@@ -12,6 +12,46 @@ public class Inventory
     public int shells;
     public int rifleAmmo;
 
+    // magazines: rounds in the gun, spare full magazines, spare empty magazines (per weapon)
+    public int[] loaded = new int[Weapons.All.Length];
+    public int[] fullMags = new int[Weapons.All.Length];
+    public int[] emptyMags = new int[Weapons.All.Length];
+
+    public static bool UsesMags(WeaponType t)
+    {
+        WeaponDef d = Weapons.Get(t);
+        return d.ranged && d.mag > 0 && !d.tube;
+    }
+
+    // one round out of the gun. false = the gun is empty
+    public bool Fire(WeaponType t)
+    {
+        if (!Weapons.Get(t).ranged) return true;
+        if (loaded[(int)t] <= 0) return false;
+        loaded[(int)t]--;
+        return true;
+    }
+
+    // fills every empty spare magazine that matches the ammo type from the ammo box.
+    // returns how many were filled (a magazine needs a full set of rounds)
+    public int FillMags(AmmoType a)
+    {
+        int n = 0;
+        for (int i = 0; i < Weapons.All.Length; i++)
+        {
+            WeaponDef d = Weapons.All[i];
+            if (!UsesMags((WeaponType)i) || d.ammo != a) continue;
+            while (emptyMags[i] > 0 && AmmoFor(a) >= d.mag)
+            {
+                AddAmmo(a, -d.mag);
+                emptyMags[i]--;
+                fullMags[i]++;
+                n++;
+            }
+        }
+        return n;
+    }
+
     public Inventory()
     {
         owned[(int)WeaponType.Bat] = true;   // everyone starts with the bat
@@ -35,15 +75,6 @@ public class Inventory
         if (a == AmmoType.Pistol) pistolAmmo += n;
         else if (a == AmmoType.Shells) shells += n;
         else if (a == AmmoType.Rifle) rifleAmmo += n;
-    }
-
-    // returns false when there is no ammo left
-    public bool UseAmmo(AmmoType a)
-    {
-        if (a == AmmoType.Pistol) { if (pistolAmmo <= 0) return false; pistolAmmo--; return true; }
-        if (a == AmmoType.Shells) { if (shells <= 0) return false; shells--; return true; }
-        if (a == AmmoType.Rifle) { if (rifleAmmo <= 0) return false; rifleAmmo--; return true; }
-        return true;   // melee
     }
 
     // next owned weapon in the given direction (+1 / -1)

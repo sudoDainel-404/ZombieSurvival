@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public enum PickupKind { Medkit, PistolAmmo, Shells, Weapon, Bandage, Energy, Grenade, Molotov, Vest, RifleAmmo }
+public enum PickupKind { Medkit, PistolAmmo, Shells, Weapon, Bandage, Energy, Grenade, Molotov, Vest, RifleAmmo, MagPistol, MagSmg, MagRifle, MagSvd }
 
 // Items lying on the ground. Walk over them to add them to the inventory.
 public class Pickup : MonoBehaviour
@@ -73,6 +73,18 @@ public class Pickup : MonoBehaviour
                 Util.Prim(PrimitiveType.Cube, "Label", root.transform, new Vector3(0f, 0.09f, 0f), new Vector3(0.24f, 0.02f, 0.14f), new Color(0.85f, 0.8f, 0.5f), false);
                 break;
 
+            case PickupKind.MagPistol:
+            case PickupKind.MagSmg:
+            case PickupKind.MagRifle:
+            case PickupKind.MagSvd:
+            {
+                glow = new Color(1f, 0.9f, 0.4f);
+                float ml = kind == PickupKind.MagPistol ? 0.16f : (kind == PickupKind.MagSmg ? 0.3f : 0.26f);
+                Util.Prim(PrimitiveType.Cube, "Mag", root.transform, Vector3.zero, new Vector3(0.1f, ml, 0.2f), new Color(0.16f, 0.17f, 0.19f), false);
+                Util.Prim(PrimitiveType.Cube, "MagTop", root.transform, new Vector3(0f, ml / 2f, 0f), new Vector3(0.1f, 0.03f, 0.22f), new Color(0.75f, 0.6f, 0.2f), false);
+                break;
+            }
+
             default:   // a weapon
             {
                 glow = new Color(0.4f, 0.8f, 1f);
@@ -113,17 +125,37 @@ public class Pickup : MonoBehaviour
     {
         float r = Random.value * 100f;
         amt = 1;
-        if (r < 13f) k = PickupKind.Medkit;
-        else if (r < 27f) { k = PickupKind.Bandage; amt = Random.Range(1, 3); }
-        else if (r < 41f) { k = PickupKind.PistolAmmo; amt = Random.Range(6, 13); }
-        else if (r < 50f) { k = PickupKind.Shells; amt = Random.Range(3, 7); }
-        else if (r < 58f) { k = PickupKind.RifleAmmo; amt = Random.Range(4, 9); }
-        else if (r < 65f) k = PickupKind.Energy;
-        else if (r < 72f) k = PickupKind.Grenade;
-        else if (r < 79f) { k = PickupKind.Molotov; amt = Random.Range(1, 3); }
-        else if (r < 85f) k = PickupKind.Vest;
+        if (r < 11f) k = PickupKind.Medkit;
+        else if (r < 22f) { k = PickupKind.Bandage; amt = Random.Range(1, 3); }
+        else if (r < 34f) { k = PickupKind.PistolAmmo; amt = Random.Range(8, 21); }    // ammo box
+        else if (r < 41f) { k = PickupKind.Shells; amt = Random.Range(3, 7); }
+        else if (r < 48f) { k = PickupKind.RifleAmmo; amt = Random.Range(6, 15); }
+        else if (r < 54f) k = PickupKind.Energy;
+        else if (r < 60f) k = PickupKind.Grenade;
+        else if (r < 66f) { k = PickupKind.Molotov; amt = Random.Range(1, 3); }
+        else if (r < 71f) k = PickupKind.Vest;
+        else if (r < 83f) k = MagKind((WeaponType)new int[] { 3, 3, 6, 6, 7, 8 }[Random.Range(0, 6)]);   // spare full magazine
         else { k = PickupKind.Weapon; return false; }
         return true;
+    }
+
+    // magazine item <-> the weapon it fits
+    public static PickupKind MagKind(WeaponType t)
+    {
+        if (t == WeaponType.Smg) return PickupKind.MagSmg;
+        if (t == WeaponType.Rifle) return PickupKind.MagRifle;
+        if (t == WeaponType.Svd) return PickupKind.MagSvd;
+        return PickupKind.MagPistol;
+    }
+
+    public static bool IsMag(PickupKind k) { return k >= PickupKind.MagPistol; }
+
+    public static WeaponType MagWeapon(PickupKind k)
+    {
+        if (k == PickupKind.MagSmg) return WeaponType.Smg;
+        if (k == PickupKind.MagRifle) return WeaponType.Rifle;
+        if (k == PickupKind.MagSvd) return WeaponType.Svd;
+        return WeaponType.Pistol;
     }
 
     // a random item or weapon lying at pos
