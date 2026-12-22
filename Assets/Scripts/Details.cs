@@ -89,7 +89,7 @@ public static class Details
         World.Hatches.Add(ht);
 
         // a reward for climbing up
-        if (Random.value < 0.7f)
+        if (Random.value < 0.3f)
             Pickup.SpawnRandom(new Vector3(x + Random.Range(-w / 3f, w / 3f), h + 0.7f, z + Random.Range(-d / 3f, d / 3f)), 0f);
     }
 
@@ -97,12 +97,25 @@ public static class Details
     public static void ScatterLoot()
     {
         int n = 0, tries = 0;
-        while (n < 55 && tries++ < 400)
+        while (n < 22 && tries++ < 400)
         {
             Vector3 p = new Vector3(Random.Range(-World.Half + 4f, World.Half - 4f), 0.5f, Random.Range(-World.Half + 4f, World.Half - 4f));
             if (p.magnitude < 6f || World.IsBlocked(p, 0.8f) || World.InSafeZone(p)) continue;
             Pickup.SpawnRandom(p, 0f);
             n++;
+        }
+
+        // a few rare upgrade parts for the workbench: 2 suppressors, 2 scopes, 2 extended magazines
+        PickupKind[] parts = { PickupKind.Suppressor, PickupKind.Scope, PickupKind.ExtMag };
+        for (int k = 0; k < 6; k++)
+        {
+            for (int t = 0; t < 60; t++)
+            {
+                Vector3 p = new Vector3(Random.Range(-World.Half + 4f, World.Half - 4f), 0.5f, Random.Range(-World.Half + 4f, World.Half - 4f));
+                if (p.magnitude < 6f || World.IsBlocked(p, 0.8f) || World.InSafeZone(p)) continue;
+                Pickup.Spawn(p, parts[k % 3], 1, WeaponType.Bat, 0f);
+                break;
+            }
         }
     }
 
@@ -132,7 +145,7 @@ public static class Details
     }
 
     // ------------------------------------------------------------------ inside
-    public static void Interior(Transform b, float x, float z, float w, float d, float dx, bool safe)
+    public static void Interior(Transform b, float x, float z, float w, float d, float dx, bool safe, bool multi)
     {
         Color cloth = Pick(new Color(0.25f, 0.18f, 0.12f), new Color(0.14f, 0.2f, 0.25f), new Color(0.3f, 0.12f, 0.1f));
 
@@ -140,7 +153,9 @@ public static class Details
         GameObject rug = Util.SharedPrim(PrimitiveType.Cube, "Rug", b, new Vector3(x, 0.11f, z), new Vector3(Mathf.Min(4f, w - 3f), 0.02f, Mathf.Min(3f, d - 3f)), new Color(0.35f, 0.1f, 0.1f), false);
         rug.transform.rotation = Quaternion.Euler(0f, Random.Range(-10f, 10f), 0f);
 
-        // couch against the east wall (solid)
+        // couch against the east wall (solid); multi-storey buildings keep the walls free for the stairs
+        if (!multi)
+        {
         float cx = x + w / 2f - 0.4f - 0.6f, cz = z + d * 0.18f;
         Transform couch = new GameObject("Couch").transform;
         couch.SetParent(b, false);
@@ -149,9 +164,10 @@ public static class Details
         Util.Prim(PrimitiveType.Cube, "Back", couch, new Vector3(0.38f, 0.65f, 0f), new Vector3(0.2f, 0.7f, 2.1f), cloth * 0.85f, false);
         Util.Prim(PrimitiveType.Cube, "ArmA", couch, new Vector3(0f, 0.45f, 1.0f), new Vector3(0.9f, 0.5f, 0.18f), cloth * 0.85f, false);
         Util.Prim(PrimitiveType.Cube, "ArmB", couch, new Vector3(0f, 0.45f, -1.0f), new Vector3(0.9f, 0.5f, 0.18f), cloth * 0.85f, false);
+        }
 
         // bed in the west part of the room (safe houses get a proper sleeping bed instead)
-        if (!safe)
+        if (!safe && !multi)
         {
             float bz = z + d * Random.Range(-0.1f, 0.3f);
             Util.SharedPrim(PrimitiveType.Cube, "BedFrame", b, new Vector3(x - w / 2f + 1.5f, 0.3f, bz), new Vector3(2.0f, 0.3f, 1.2f), new Color(0.2f, 0.14f, 0.1f), false);
@@ -168,6 +184,8 @@ public static class Details
         Util.SharedPrim(PrimitiveType.Cylinder, "LampCable", b, new Vector3(x, 3.2f, z), new Vector3(0.02f, 0.3f, 0.02f), new Color(0.1f, 0.1f, 0.1f), false);
         Util.SharedPrim(PrimitiveType.Sphere, "LampBulb", b, new Vector3(x, 2.85f, z), new Vector3(0.3f, 0.3f, 0.3f), new Color(1f, 0.9f, 0.65f), true);
 
+        if (!multi)
+        {
         // ladder up to the roof hatch (north-east corner) and the dark opening in the ceiling
         float lx = x + w / 2f - 0.55f, lzz = z + d / 2f - 1.0f;
         Color rail = new Color(0.5f, 0.42f, 0.22f);
@@ -176,6 +194,7 @@ public static class Details
         for (float ry = 0.4f; ry < 3.4f; ry += 0.4f)
             Util.SharedPrim(PrimitiveType.Cube, "InRung", b, new Vector3(lx, ry, lzz), new Vector3(0.05f, 0.05f, 0.62f), rail, false);
         Util.SharedPrim(PrimitiveType.Cube, "Opening", b, new Vector3(x + w / 2f - 1.0f, 3.39f, lzz), new Vector3(1.1f, 0.02f, 1.1f), new Color(0.01f, 0.01f, 0.01f), false);
+        }
 
         // green exit sign by the door
         Util.SharedPrim(PrimitiveType.Cube, "ExitBox", b, new Vector3(dx, 3.15f, z - d / 2f + 0.5f), new Vector3(0.7f, 0.22f, 0.05f), new Color(0.1f, 0.6f, 0.2f), true);
@@ -491,6 +510,31 @@ public static class Details
         Util.Text("BED", b, new Vector3(bx - 0.4f, 2.2f, bzz), Vector3.right, 0.1f, uv);
         World.Beds.Add(new Vector3(bx, 0f, bzz));
 
+        // workbench against the east wall: fit suppressors, scopes and bigger magazines to your guns
+        float wbx = x + w / 2f - 1.5f, wbz = z - d / 4f;
+        Color benchWood = new Color(0.32f, 0.22f, 0.13f);
+        Util.Prim(PrimitiveType.Cube, "BenchTop", b, new Vector3(wbx, 0.95f, wbz), new Vector3(0.95f, 0.12f, 2.1f), benchWood, true);
+        Util.SharedPrim(PrimitiveType.Cube, "BenchShelf", b, new Vector3(wbx, 0.35f, wbz), new Vector3(0.85f, 0.08f, 1.9f), benchWood * 0.8f, false);
+        for (int lx = -1; lx <= 1; lx += 2)
+            for (int lz = -1; lz <= 1; lz += 2)
+                Util.SharedPrim(PrimitiveType.Cube, "BenchLeg", b, new Vector3(wbx + lx * 0.4f, 0.45f, wbz + lz * 0.95f), new Vector3(0.09f, 0.9f, 0.09f), metal * 1.5f, false);
+        Util.SharedPrim(PrimitiveType.Cube, "PegBoard", b, new Vector3(wbx + 0.6f, 1.7f, wbz), new Vector3(0.05f, 1.1f, 2.1f), new Color(0.2f, 0.17f, 0.12f), false);
+        // tools hanging on the board
+        for (int i = 0; i < 5; i++)
+        {
+            float tzz = wbz - 0.8f + i * 0.4f;
+            Util.SharedPrim(PrimitiveType.Cube, "Tool", b, new Vector3(wbx + 0.55f, 1.75f + (i % 2) * 0.15f, tzz), new Vector3(0.03f, 0.5f - (i % 3) * 0.08f, 0.06f), new Color(0.65f, 0.66f, 0.7f), false);
+            Util.SharedPrim(PrimitiveType.Cube, "ToolGrip", b, new Vector3(wbx + 0.55f, 1.55f + (i % 2) * 0.15f, tzz), new Vector3(0.04f, 0.18f, 0.07f), new Color(0.75f, 0.2f, 0.1f), false);
+        }
+        // vise, parts and a work lamp on the table
+        Util.SharedPrim(PrimitiveType.Cube, "Vise", b, new Vector3(wbx + 0.15f, 1.08f, wbz + 0.7f), new Vector3(0.3f, 0.16f, 0.25f), metal * 2f, false);
+        Util.SharedPrim(PrimitiveType.Cube, "PartsBox", b, new Vector3(wbx - 0.1f, 1.06f, wbz - 0.5f), new Vector3(0.4f, 0.12f, 0.3f), new Color(0.4f, 0.12f, 0.1f), false);
+        Util.SharedPrim(PrimitiveType.Cylinder, "SuppressorDisplay", b, new Vector3(wbx, 1.06f, wbz + 0.1f), new Vector3(0.06f, 0.15f, 0.06f), new Color(0.08f, 0.08f, 0.09f), false).transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+        Util.SharedPrim(PrimitiveType.Cylinder, "LampPole", b, new Vector3(wbx + 0.35f, 1.3f, wbz - 0.8f), new Vector3(0.03f, 0.35f, 0.03f), metal * 2f, false);
+        Util.SharedPrim(PrimitiveType.Sphere, "LampHead", b, new Vector3(wbx + 0.25f, 1.7f, wbz - 0.8f), new Vector3(0.18f, 0.14f, 0.18f), new Color(1f, 0.9f, 0.6f), true);
+        Util.Text("WORKBENCH", b, new Vector3(wbx + 0.57f, 2.45f, wbz), Vector3.left, 0.08f, uv);
+        World.Benches.Add(new Vector3(wbx, 0f, wbz));
+
         // sign above the door and some supplies inside
         float fz = z - d / 2f;
         Util.SharedPrim(PrimitiveType.Cube, "SafeBoard", b, new Vector3(x, 4.5f, fz - 0.1f), new Vector3(5.2f, 0.9f, 0.12f), new Color(0.07f, 0.03f, 0.12f), false);
@@ -523,6 +567,9 @@ public class UVLight : MonoBehaviour
     void Update()
     {
         if (l == null) return;
+        GameManager gm = GameManager.Instance;
+        if (gm != null && gm.player != null &&
+            (gm.player.transform.position - transform.position).sqrMagnitude > 8100f) return;   // > 90 m away: nobody sees the flicker
         float f = 0.92f + 0.08f * Mathf.Sin(Time.time * 9f + seed);
         if (Mathf.PerlinNoise(Time.time * 3f, seed) > 0.93f) f *= 0.5f;   // short stutter
         l.intensity = baseIntensity * f;

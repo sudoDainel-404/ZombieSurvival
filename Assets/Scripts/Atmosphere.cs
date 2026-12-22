@@ -90,7 +90,7 @@ public class Atmosphere : MonoBehaviour
         QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
         QualitySettings.shadows = ShadowQuality.All;
         QualitySettings.shadowResolution = ShadowResolution.High;
-        QualitySettings.shadowCascades = 4;
+        QualitySettings.shadowCascades = Application.isMobilePlatform ? 2 : 4;   // cheaper on phones
         QualitySettings.shadowDistance = 70f;
         sun.shadows = LightShadows.Soft;
         sun.shadowStrength = 0.85f;

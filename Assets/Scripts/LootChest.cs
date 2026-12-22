@@ -44,7 +44,7 @@ public class LootChest : MonoBehaviour
         lid.localRotation = Quaternion.Euler(-100f, 0f, 0f);
 
         List<string> found = new List<string>();
-        int rolls = Random.value < 0.4f ? 4 : 3;
+        int rolls = Random.value < 0.25f ? 3 : 2;
         for (int i = 0; i < rolls; i++)
         {
             PickupKind k;
@@ -66,6 +66,9 @@ public class LootChest : MonoBehaviour
                     found.Add(p.Collect(PickupKind.PistolAmmo, 10, WeaponType.Bat));
             }
         }
+        // now and then a chest holds a weapon upgrade part
+        if (Random.value < 0.12f)
+            found.Add(p.Collect((PickupKind)Random.Range((int)PickupKind.Suppressor, (int)PickupKind.ExtMag + 1), 1, WeaponType.Bat));
         return "Found: " + string.Join(", ", found.ToArray());
     }
 }

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public enum PickupKind { Medkit, PistolAmmo, Shells, Weapon, Bandage, Energy, Grenade, Molotov, Vest, RifleAmmo, MagPistol, MagSmg, MagRifle, MagSvd }
+public enum PickupKind { Medkit, PistolAmmo, Shells, Weapon, Bandage, Energy, Grenade, Molotov, Vest, RifleAmmo, MagPistol, MagSmg, MagRifle, MagSvd, Suppressor, Scope, ExtMag }
 
 // Items lying on the ground. Walk over them to add them to the inventory.
 public class Pickup : MonoBehaviour
@@ -85,6 +85,32 @@ public class Pickup : MonoBehaviour
                 break;
             }
 
+            case PickupKind.Suppressor:
+            {
+                glow = new Color(0.6f, 0.8f, 1f);
+                GameObject tube = Util.Prim(PrimitiveType.Cylinder, "Tube", root.transform, new Vector3(0f, 0.08f, 0f), new Vector3(0.1f, 0.2f, 0.1f), new Color(0.1f, 0.1f, 0.12f), false);
+                tube.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Util.Prim(PrimitiveType.Cylinder, "Ring", root.transform, new Vector3(0f, 0.08f, 0.2f), new Vector3(0.11f, 0.01f, 0.11f), new Color(0.5f, 0.5f, 0.55f), false).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                break;
+            }
+
+            case PickupKind.Scope:
+            {
+                glow = new Color(0.4f, 0.6f, 1f);
+                GameObject tube = Util.Prim(PrimitiveType.Cylinder, "Tube", root.transform, new Vector3(0f, 0.08f, 0f), new Vector3(0.09f, 0.17f, 0.09f), new Color(0.07f, 0.07f, 0.08f), false);
+                tube.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Util.GlowPrim(PrimitiveType.Cube, "Lens", root.transform, new Vector3(0f, 0.08f, 0.18f), new Vector3(0.08f, 0.08f, 0.02f), new Color(0.3f, 0.5f, 1f));
+                break;
+            }
+
+            case PickupKind.ExtMag:
+            {
+                glow = new Color(1f, 0.75f, 0.2f);
+                Util.Prim(PrimitiveType.Cube, "Mag", root.transform, Vector3.zero, new Vector3(0.1f, 0.36f, 0.2f), new Color(0.16f, 0.17f, 0.19f), false);
+                Util.Prim(PrimitiveType.Cube, "Band", root.transform, new Vector3(0f, 0.05f, 0f), new Vector3(0.105f, 0.05f, 0.21f), new Color(0.9f, 0.65f, 0.1f), false);
+                break;
+            }
+
             default:   // a weapon
             {
                 glow = new Color(0.4f, 0.8f, 1f);
@@ -148,7 +174,7 @@ public class Pickup : MonoBehaviour
         return PickupKind.MagPistol;
     }
 
-    public static bool IsMag(PickupKind k) { return k >= PickupKind.MagPistol; }
+    public static bool IsMag(PickupKind k) { return k >= PickupKind.MagPistol && k <= PickupKind.MagSvd; }
 
     public static WeaponType MagWeapon(PickupKind k)
     {
@@ -172,7 +198,7 @@ public class Pickup : MonoBehaviour
     // what a zombie leaves behind (sometimes)
     public static void Drop(Vector3 pos, bool strong)
     {
-        if (Random.value > (strong ? 0.5f : 0.24f)) return;
+        if (Random.value > (strong ? 0.3f : 0.12f)) return;
         Vector3 p = new Vector3(pos.x, 0.5f, pos.z);
         PickupKind k;
         int amt;
@@ -190,7 +216,7 @@ public class Pickup : MonoBehaviour
         Vector3 d = gm.player.transform.position - transform.position;
         float dy = Mathf.Abs(d.y - 0.5f);
         d.y = 0f;
-        if (d.magnitude < 1.5f && dy < 2.5f)
+        if (d.sqrMagnitude < 2.25f && dy < 2.5f)
         {
             string text = gm.player.Collect(kind, amount, weapon);
             gm.ShowBanner("Picked up: " + text);

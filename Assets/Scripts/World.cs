@@ -42,9 +42,12 @@ public static class World
         public Vector3 doorOut;    // just outside the doorway
         public Vector3 inside;     // a spot inside the room
         public bool safe;          // the UV safe house
+        public int storeys = 1;    // number of floors
+        public float height;       // roof height
     }
     public static List<BuildingInfo> Buildings = new List<BuildingInfo>();
     public static List<Vector3> Beds = new List<Vector3>();     // beds in the safe houses
+    public static List<Vector3> Benches = new List<Vector3>();  // workbenches in the safe houses
     public static List<Vector3> Safes = new List<Vector3>();   // the four UV safe houses
     public static float SafeRadius;   // zombies cannot enter this circle
 
@@ -118,7 +121,7 @@ public static class World
         return null;
     }
 
-    static void AddBlock(float x, float z, float w, float d)
+    public static void AddBlock(float x, float z, float w, float d)
     {
         blocks.Add(new Rect(x - w / 2f, z - d / 2f, w, d));
     }
@@ -132,6 +135,7 @@ public static class World
         SafeRadius = 0f;
         Safes.Clear();
         Beds.Clear();
+        Benches.Clear();
         Lamps.Clear();
         LitWindows.Clear();
         LampBulbs.Clear();
@@ -141,6 +145,7 @@ public static class World
         LootChest.All.Clear();
         Transform root = new GameObject("World").transform;
 
+        Util.BeginBatch();
         BuildGround(root);
         BuildBuildings(root);
         BuildCars(root);
@@ -149,7 +154,10 @@ public static class World
         BuildDecor(root);
         Details.Streets(root);
         Details.Ground(root);
+        Parkour.Build(root);
+        Scenery.Build(root);
         Details.ScatterLoot();
+        Util.EndBatch();
     }
 
     static void BuildGround(Transform root)
@@ -231,6 +239,7 @@ public static class World
 
         int placed = 0;
         int tries = 0;
+        int multiCount = 0;   // buildings with several floors
         while (placed < 52 && tries++ < 2500)
         {
             bool safe = placed < 4;   // the first four buildings are the UV safe houses, one per corner
@@ -269,7 +278,17 @@ public static class World
             }
             if (!free) continue;
 
-            float h = safe ? 6.5f : (cand != null ? Mathf.Clamp(cand.ha + Random.Range(-1f, 1f), 5f, 12f) : Random.Range(5f, 12f));
+            // some big buildings have 2-4 floors joined by stairs
+            int storeys = 1;
+            bool multi = !safe && w >= 10f && d >= 10f && multiCount < 18 && (cand != null ? cand.ha > 8f : Random.value < 0.5f);
+            float h;
+            if (multi)
+            {
+                storeys = cand != null ? Mathf.Clamp(Mathf.RoundToInt(cand.ha / Storeys.FloorH), 2, 4) : Random.Range(2, 5);
+                h = Storeys.FloorH * storeys;
+                multiCount++;
+            }
+            else h = safe ? 6.5f : (cand != null ? Mathf.Clamp(cand.ha + Random.Range(-1f, 1f), 5f, 14.5f) : Random.Range(5f, 12f));
             float t = 0.4f;                                  // wall thickness
             float tint = Random.Range(0.8f, 1.1f);
             Texture2D tex = wallTex[Random.Range(0, wallTex.Length)];
@@ -300,7 +319,7 @@ public static class World
             Util.SharedPrim(PrimitiveType.Cube, "DoorPost", b, new Vector3(dx + gap / 2f, 1.3f, z - d / 2f - 0.05f), new Vector3(0.18f, 2.6f, 0.5f), sill, false);
 
             // ceiling over the room, and the walkable roof on top
-            if (h > 3.8f)
+            if (h > 3.8f && !multi)
                 Util.Prim(PrimitiveType.Cube, "Ceiling", b, new Vector3(x, 3.5f, z), new Vector3(w - 0.2f, 0.2f, d - 0.2f), new Color(0.12f, 0.12f, 0.12f), true);
             Util.Prim(PrimitiveType.Cube, "Roof", b, new Vector3(x, h + 0.08f, z), new Vector3(w + 0.3f, 0.16f, d + 0.3f), roofColor, true);
 
@@ -325,10 +344,11 @@ public static class World
             Ladders.Add(lad);
 
             // rows of windows on the front and back faces, a few lit at night
-            int floors = Mathf.Max(1, Mathf.FloorToInt((h - 1f) / 3.2f));
+            int floors = multi ? storeys : Mathf.Max(1, Mathf.FloorToInt((h - 1f) / 3.2f));
+            float floorStep = multi ? Storeys.FloorH : 3.2f;
             for (int f = 0; f < floors; f++)
             {
-                float wy = 2.6f + f * 3.2f;
+                float wy = 2.6f + f * floorStep;
                 if (wy > h - 1f) break;
                 for (int i = -1; i <= 1; i++)
                 {
@@ -365,23 +385,37 @@ public static class World
             float tx = x + Random.Range(-w / 5f, w / 5f);
             float tz = z + Random.Range(-d / 8f, d / 8f);
             Util.Prim(PrimitiveType.Cube, "Table", b, new Vector3(tx, 0.55f, tz), new Vector3(1.7f, 0.9f, 0.9f), furniture, true);
-            if (Random.value < 0.45f)   // a weapon waiting on the table
+            if (Random.value < 0.2f)   // a weapon waiting on the table
             {
                 WeaponType wt = (WeaponType)Random.Range(1, Weapons.All.Length);
                 Pickup.Spawn(new Vector3(tx, 1.35f, tz), PickupKind.Weapon, 1, wt, 0f);
             }
 
-            Util.Prim(PrimitiveType.Cube, "Shelf", b, new Vector3(x - w / 2f + t + 0.3f, 1.1f, z + Random.Range(-d / 4f, d / 4f)), new Vector3(0.5f, 2.0f, 2.4f), furniture * 0.8f, true);
-            Util.Prim(PrimitiveType.Cylinder, "Barrel", b, new Vector3(x + w / 2f - t - 0.6f, 0.6f, z - d / 2f + t + 1.0f), new Vector3(0.7f, 0.5f, 0.7f), new Color(0.4f, 0.12f, 0.1f), true);
+            if (!multi)   // (the stairs take the side walls of multi-storey buildings)
+            {
+                Util.Prim(PrimitiveType.Cube, "Shelf", b, new Vector3(x - w / 2f + t + 0.3f, 1.1f, z + Random.Range(-d / 4f, d / 4f)), new Vector3(0.5f, 2.0f, 2.4f), furniture * 0.8f, true);
+                Util.Prim(PrimitiveType.Cylinder, "Barrel", b, new Vector3(x + w / 2f - t - 0.6f, 0.6f, z - d / 2f + t + 1.0f), new Vector3(0.7f, 0.5f, 0.7f), new Color(0.4f, 0.12f, 0.1f), true);
+            }
 
             Details.Exterior(b, x, z, w, d, h, dx, gap);
-            Details.Interior(b, x, z, w, d, dx, safe);
+            Details.Interior(b, x, z, w, d, dx, safe, multi);
+            if (multi)
+            {
+                // the roof hatch now leads to the top floor
+                Hatch ht = Hatches[Hatches.Count - 1];
+                float topY = Storeys.LevelY(storeys - 1);
+                ht.innerPoint = new Vector3(ht.innerPoint.x, topY, ht.innerPoint.z);
+                ht.innerLand = new Vector3(ht.innerLand.x, topY + 0.05f, ht.innerLand.z);
+                Storeys.Build(b, x, z, w, d, storeys, t, floorTex);
+            }
 
             BuildingInfo info = new BuildingInfo();
             info.rect = new Rect(x - w / 2f + t, z - d / 2f + 0.1f, w - 2f * t, d - t - 0.1f);
             info.doorOut = new Vector3(dx, 0.1f, z - d / 2f - 1.3f);
             info.inside = new Vector3(x, 0.1f, z - d / 4f);
             info.safe = safe;
+            info.storeys = storeys;
+            info.height = h;
             Buildings.Add(info);
             if (safe)
             {
@@ -390,10 +424,15 @@ public static class World
             }
 
             // zombies may wait inside near the front corners
-            if (!safe)
+            if (!safe && !multi)
             {
                 InteriorSpots.Add(new Vector3(x - w / 3f, 0.2f, z - d / 3f));
                 InteriorSpots.Add(new Vector3(x + w / 3f, 0.2f, z - d / 3f));
+            }
+            else if (multi)   // the side walls are taken by the stairs
+            {
+                InteriorSpots.Add(new Vector3(x - w / 6f, 0.2f, z - d / 4f));
+                InteriorSpots.Add(new Vector3(x + w / 6f, 0.2f, z + d / 8f));
             }
 
             // rooftop bridge to the building this one was planned next to

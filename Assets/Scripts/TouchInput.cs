@@ -12,11 +12,11 @@ public class TouchInput : MonoBehaviour
     public Vector2 move;
     public Vector2 look;
     public bool attack, sprint, jumpDown;
-    public bool swapDown, bagDown, healDown, useDown, throwDown, aimDown, reloadDown;   // one-shot buttons
+    public bool swapDown, bagDown, healDown, useDown, throwDown, aimDown, reloadDown, lightDown, kickDown;   // one-shot buttons
 
     int stickId = -1, lookId = -1, attackId = -1, sprintId = -1;
     Vector2 stickOrigin, stickPos;
-    Rect rAttack, rJump, rSprint, rBag, rSwap, rHeal, rUse, rThrow, rAim, rReload;
+    Rect rAttack, rJump, rSprint, rBag, rSwap, rHeal, rUse, rThrow, rAim, rReload, rLight, rKick;
     GUIStyle btnStyle;
 
     float Scale { get { return Screen.height / 720f; } }
@@ -33,6 +33,8 @@ public class TouchInput : MonoBehaviour
         rThrow = new Rect(vw - 90f, 180f, 72f, 60f);
         rAim = new Rect(vw - 190f, 350f, 110f, 110f);
         rReload = new Rect(vw - 110f, 250f, 92f, 60f);
+        rLight = new Rect(vw - 170f, 180f, 72f, 60f);
+        rKick = new Rect(vw - 190f, 250f, 72f, 60f);
     }
 
     Vector2 ToVirtual(Vector2 p)
@@ -44,7 +46,7 @@ public class TouchInput : MonoBehaviour
     {
         move = Vector2.zero;
         look = Vector2.zero;
-        jumpDown = swapDown = bagDown = healDown = useDown = throwDown = aimDown = reloadDown = false;
+        jumpDown = swapDown = bagDown = healDown = useDown = throwDown = aimDown = reloadDown = lightDown = kickDown = false;
         if (!Active)
         {
             attack = false;
@@ -79,6 +81,8 @@ public class TouchInput : MonoBehaviour
                 else if (rThrow.Contains(v)) throwDown = true;
                 else if (rAim.Contains(v)) aimDown = true;
                 else if (rReload.Contains(v)) reloadDown = true;
+                else if (rLight.Contains(v)) lightDown = true;
+                else if (rKick.Contains(v)) kickDown = true;
                 else if (rSprint.Contains(v)) sprintId = t.fingerId;
                 else if (v.x < vw * 0.4f)
                 {
@@ -146,6 +150,8 @@ public class TouchInput : MonoBehaviour
         DrawButton(rHeal, "HEAL", false);
         DrawButton(rUse, "USE", false);
         DrawButton(rThrow, "THROW", false);
+        DrawButton(rKick, "KICK", false);
+        DrawButton(rLight, "LIGHT", GameManager.Instance != null && GameManager.Instance.player != null && GameManager.Instance.player.flashOn);
         DrawButton(rReload, "RELOAD", GameManager.Instance != null && GameManager.Instance.player != null && GameManager.Instance.player.reloading);
         DrawButton(rAim, "AIM", GameManager.Instance != null && GameManager.Instance.player != null && GameManager.Instance.player.aiming);
     }

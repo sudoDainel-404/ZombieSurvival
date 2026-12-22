@@ -12,11 +12,12 @@ public static class Util
         go.transform.SetParent(parent, false);
         go.transform.localPosition = localPos;
         go.transform.localScale = scale;
-        Material pm = go.GetComponent<Renderer>().material;
-        pm.color = color;
-        pm.SetFloat("_Glossiness", 0.12f);   // matte, less plastic
+        // one shared material per color (batching friendly). Code that changes a single
+        // object later uses renderer.material, which makes a private copy first.
+        go.GetComponent<Renderer>().sharedMaterial = SharedMat(go.GetComponent<Renderer>(), color, false);
         if (!collider)
             Object.Destroy(go.GetComponent<Collider>());
+        if (batch != null) batch.Add(go);
         return go;
     }
 
@@ -40,17 +41,8 @@ public static class Util
     // so Unity can batch them and the game stays fast on phones.
     static readonly Dictionary<string, Material> shared = new Dictionary<string, Material>();
 
-    public static GameObject SharedPrim(PrimitiveType type, string name, Transform parent,
-                                        Vector3 localPos, Vector3 scale, Color color, bool glow)
+    static Material SharedMat(Renderer r, Color color, bool glow)
     {
-        GameObject go = GameObject.CreatePrimitive(type);
-        go.name = name;
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = localPos;
-        go.transform.localScale = scale;
-        Object.Destroy(go.GetComponent<Collider>());
-
-        Renderer r = go.GetComponent<Renderer>();
         string key = color.ToString() + (glow ? "g" : "l");
         Material m;
         if (!shared.TryGetValue(key, out m) || m == null)
@@ -62,7 +54,58 @@ public static class Util
             m.SetFloat("_Glossiness", 0.12f);
             shared[key] = m;
         }
-        r.sharedMaterial = m;
+        return m;
+    }
+
+    // ---------------------------------------------------------------- static batching
+    // While the world is being built, every plain primitive is remembered. At the end they are
+    // merged into a few big meshes per map cell (far fewer draw calls). Pickups and chests move,
+    // so they are left out.
+    static List<GameObject> batch;
+
+    public static void BeginBatch() { batch = new List<GameObject>(); }
+
+    public static void EndBatch()
+    {
+        List<GameObject> list = batch;
+        batch = null;
+        if (list == null) return;
+
+        Dictionary<int, List<GameObject>> cells = new Dictionary<int, List<GameObject>>();
+        foreach (GameObject go in list)
+        {
+            if (go == null) continue;
+            Renderer r = go.GetComponent<Renderer>();
+            MeshFilter mf = go.GetComponent<MeshFilter>();
+            if (r == null || !r.enabled || mf == null || mf.sharedMesh == null) continue;
+            if (go.GetComponentInParent<Pickup>() != null || go.GetComponentInParent<LootChest>() != null ||
+                go.GetComponentInParent<FireFlicker>() != null) continue;
+            Vector3 p = go.transform.position;
+            int key = Mathf.FloorToInt((p.x + 500f) / 40f) * 1000 + Mathf.FloorToInt((p.z + 500f) / 40f);
+            List<GameObject> l;
+            if (!cells.TryGetValue(key, out l)) { l = new List<GameObject>(); cells[key] = l; }
+            l.Add(go);
+        }
+        foreach (KeyValuePair<int, List<GameObject>> kv in cells)
+        {
+            GameObject cellRoot = new GameObject("Batch" + kv.Key);
+            StaticBatchingUtility.Combine(kv.Value.ToArray(), cellRoot);
+        }
+    }
+
+    public static GameObject SharedPrim(PrimitiveType type, string name, Transform parent,
+                                        Vector3 localPos, Vector3 scale, Color color, bool glow)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        go.transform.localScale = scale;
+        Object.Destroy(go.GetComponent<Collider>());
+
+        Renderer r = go.GetComponent<Renderer>();
+        r.sharedMaterial = SharedMat(r, color, glow);
+        if (batch != null) batch.Add(go);
         return go;
     }
 

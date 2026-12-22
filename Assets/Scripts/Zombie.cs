@@ -363,9 +363,19 @@ public class Zombie : MonoBehaviour
         // simple animation
         float rate = isVolatile || type == ZType.Runner ? 14f : (type == ZType.Brute ? 4f : 6f);
         float sway = Mathf.Sin(Time.time * rate + GetInstanceID());
-        float lunge = animT < 0f ? Mathf.Clamp01(-animT) : 0f;
-        if (animT < 0f) animT += dt * 3f; else animT = 0f;
-        float armAngle = -80f + sway * 10f + lunge * 25f;
+        // attack: arms rise, slam down, the body lunges forward and recovers
+        float lunge = 0f;
+        if (animT < 0f)
+        {
+            float ap = 1f + animT;                                   // 0 -> 1 during the attack
+            if (ap < 0.2f) lunge = -ap / 0.2f;                       // raise
+            else if (ap < 0.45f) lunge = Mathf.Lerp(-1f, 1f, Mathf.SmoothStep(0f, 1f, (ap - 0.2f) / 0.25f));   // slam
+            else lunge = 1f - Mathf.SmoothStep(0f, 1f, (ap - 0.45f) / 0.55f);   // recover
+            animT += dt * 3f;
+        }
+        else animT = 0f;
+        float lean = Mathf.Max(lunge, 0f);
+        float armAngle = -80f + sway * 10f + lunge * 40f;
         armL.localRotation = Quaternion.Euler(armAngle, 0f, 0f);
         armR.localRotation = Quaternion.Euler(armAngle + 5f, 0f, 0f);
         // legs swing while walking, volatiles run hunched forward
@@ -373,7 +383,8 @@ public class Zombie : MonoBehaviour
         float legSwing = speed > 0.1f ? Mathf.Sin(walkT) * (isVolatile || type == ZType.Runner ? 45f : 28f) : 0f;
         legL.localRotation = Quaternion.Euler(legSwing, 0f, 0f);
         legR.localRotation = Quaternion.Euler(-legSwing, 0f, 0f);
-        visual.localRotation = Quaternion.Euler(isVolatile ? 14f : (type == ZType.Runner ? 10f : 4f), 0f, speed > 0.1f ? sway * 4f : 0f);
+        visual.localRotation = Quaternion.Euler((isVolatile ? 14f : (type == ZType.Runner ? 10f : 4f)) + lean * 16f - Mathf.Max(-lunge, 0f) * 6f, 0f, speed > 0.1f ? sway * 4f : 0f);
+        visual.localPosition = new Vector3(0f, 0f, lean * 0.28f);
     }
 
     public void Alert() { aggro = true; }
@@ -386,19 +397,29 @@ public class Zombie : MonoBehaviour
     }
 
     // sidestep obstacles (cars, crates, buildings)
+    float nextAvoidCheck;
+    bool blockedAhead;
+
     Vector3 Avoid(Vector3 dir)
     {
-        Vector3 origin = transform.position + Vector3.up * 0.8f;
-        RaycastHit hit;
-        if (Physics.SphereCast(origin, 0.3f, dir, out hit, 1.8f))
+        // the obstacle test runs 8 times a second (random phase per zombie), not every frame
+        if (Time.time >= nextAvoidCheck)
         {
-            bool other = hit.collider.GetComponentInParent<Zombie>() != null ||
-                         hit.collider.GetComponentInParent<Player>() != null;
-            if (!other)
+            nextAvoidCheck = Time.time + 0.12f + Random.value * 0.02f;
+            blockedAhead = false;
+            Vector3 origin = transform.position + Vector3.up * 0.8f;
+            RaycastHit hit;
+            if (Physics.SphereCast(origin, 0.3f, dir, out hit, 1.8f))
             {
-                Vector3 side = Vector3.Cross(Vector3.up, dir) * sideSign;
-                return (dir * 0.2f + side).normalized;
+                bool other = hit.collider.GetComponentInParent<Zombie>() != null ||
+                             hit.collider.GetComponentInParent<Player>() != null;
+                blockedAhead = !other;
             }
+        }
+        if (blockedAhead)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, dir) * sideSign;
+            return (dir * 0.2f + side).normalized;
         }
         return dir;
     }

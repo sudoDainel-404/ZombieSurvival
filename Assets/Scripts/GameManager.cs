@@ -11,6 +11,7 @@ public class GameManager : MonoBehaviour
     public TouchInput touch;
     public bool gameOver;
     public bool inventoryOpen;
+    public bool benchMode;   // the open panel is the workbench, not the backpack
     public bool sleeping;
     float sleepT;
     bool slept;
@@ -27,9 +28,10 @@ public class GameManager : MonoBehaviour
     float spawnTimer;
     string banner = "";
     float bannerTimer;
-    GUIStyle label, labelRight, big, medium, small, btn, center, wrap, tiny;
+    GUIStyle label, labelRight, big, medium, small, btn, center, wrap, tiny, mediumLeft, centerGreen, centerGray, smallRight, small20;
     Texture2D scopeTex;
     int selSlot = -1;
+    int invTab;   // backpack filter: 0 all, 1 weapons, 2 ammo, 3 aid, 4 gear
     Texture2D vignette;
 
     static readonly Color DayAmbient = new Color(0.55f, 0.55f, 0.5f);
@@ -231,9 +233,17 @@ public class GameManager : MonoBehaviour
         sleepT = 0f;
     }
 
+    public void OpenBench()
+    {
+        if (inventoryOpen) return;
+        benchMode = true;
+        ToggleInventory();
+    }
+
     public void ToggleInventory()
     {
         inventoryOpen = !inventoryOpen;
+        if (!inventoryOpen) benchMode = false;
         Time.timeScale = inventoryOpen ? 0f : 1f;
         if (!TouchInput.Active)
         {
@@ -246,6 +256,7 @@ public class GameManager : MonoBehaviour
     {
         gameOver = true;
         inventoryOpen = false;
+        benchMode = false;
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -326,6 +337,11 @@ public class GameManager : MonoBehaviour
             tiny = new GUIStyle(small) { fontSize = 12, alignment = TextAnchor.MiddleCenter };
             btn = new GUIStyle(GUI.skin.button) { fontSize = 20, fontStyle = FontStyle.Bold };
             center = new GUIStyle(label) { alignment = TextAnchor.MiddleCenter };
+            mediumLeft = new GUIStyle(medium) { alignment = TextAnchor.MiddleLeft };
+            centerGreen = new GUIStyle(center) { normal = { textColor = new Color(0.4f, 0.9f, 0.4f) } };
+            centerGray = new GUIStyle(center) { normal = { textColor = new Color(0.6f, 0.6f, 0.6f) } };
+            smallRight = new GUIStyle(small) { alignment = TextAnchor.LowerRight };
+            small20 = new GUIStyle(small) { fontSize = 20, alignment = TextAnchor.MiddleCenter };
         }
 
         float s = Screen.height / 720f;
@@ -354,7 +370,7 @@ public class GameManager : MonoBehaviour
             Fill(new Rect(tx + tw * clock - 3f, ty - 4f, 6f, 16f), Color.white);
 
             // crosshair: shrinks when aiming; the SVD uses its scope reticle instead
-            bool scoped = player.current == WeaponType.Svd && player.aimK > 0.85f;
+            bool scoped = player.ScopeView && player.aimK > 0.85f;
             if (!scoped)
             {
                 float gapA = Mathf.Lerp(8f, 2f, player.aimK);
@@ -379,6 +395,7 @@ public class GameManager : MonoBehaviour
             }
 
             DrawAmmo(vw, vh);
+            DrawCompass(vw);
 
             if (!scoped)
             {
@@ -392,6 +409,17 @@ public class GameManager : MonoBehaviour
         GUI.Label(new Rect(vw - 330f, 44f, 310f, 30f), "Kills: " + kills, labelRight);
         if (player != null && player.boostT > 0f)
             GUI.Label(new Rect(24f, 100f, 260f, 20f), "BOOST " + Mathf.CeilToInt(player.boostT) + " s", small);
+        if (player != null)
+        {
+            // which floor of a multi-storey building you are on
+            World.BuildingInfo bi = World.BuildingAt(player.transform.position);
+            if (bi != null && bi.storeys > 1)
+            {
+                float py = player.transform.position.y;
+                string fl = py > bi.height - 0.3f ? "ROOF" : "FLOOR " + (Mathf.RoundToInt((py - 0.1f) / Storeys.FloorH) + 1) + " / " + bi.storeys;
+                GUI.Label(new Rect(24f, 120f, 260f, 20f), fl, small);
+            }
+        }
         if (World.SafeRadius > 0f && player != null)
         {
             float sd = (World.NearestSafe(player.transform.position) - player.transform.position).magnitude;
@@ -405,12 +433,16 @@ public class GameManager : MonoBehaviour
 
         if (!TouchInput.Active && Time.timeSinceLevelLoad < 15f && !gameOver)
             GUI.Label(new Rect(20f, vh - 40f, 900f, 30f),
-                      "WASD move  Shift run  Click attack  1-9 weapons  Right-click aim  R reload  E use  H medkit  B bandage  V energy  C vest  G throw  Tab bag", label);
+                      "WASD move  Shift run  Click attack  1-9 weapons  Right-click aim  R reload  F light  Q last weapon  X kick  Space at a ledge: climb  E use  H medkit  B bandage  V energy  C vest  G throw  Tab bag", label);
 
         if (repaint && touch != null && !gameOver)
             touch.Draw(vw);
 
-        if (inventoryOpen && !gameOver) DrawInventory(vw, vh);
+        if (inventoryOpen && !gameOver)
+        {
+            if (benchMode) DrawBench(vw, vh);
+            else DrawInventory(vw, vh);
+        }
 
         if (sleeping)
         {
@@ -462,6 +494,35 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    // compass strip at the top: N/E/S/W and the nearest safe house (purple)
+    void DrawCompass(float vw)
+    {
+        float cx = vw / 2f, w = 380f, y = 10f;
+        Fill(new Rect(cx - w / 2f, y, w, 24f), new Color(0f, 0f, 0f, 0.35f));
+        float heading = player.transform.eulerAngles.y;
+        string[] names = { "N", "E", "S", "W" };
+        for (int a = 0; a < 360; a += 15)
+        {
+            float rel = Mathf.DeltaAngle(heading, a);
+            if (Mathf.Abs(rel) > 90f) continue;
+            float px = cx + rel / 90f * (w / 2f);
+            float alpha = 1f - Mathf.Abs(rel) / 100f;
+            if (a % 90 == 0)
+                GUI.Label(new Rect(px - 15f, y + 1f, 30f, 22f), names[a / 90], center);
+            else
+                Fill(new Rect(px - 1f, y + 9f, 2f, 7f), new Color(1f, 1f, 1f, 0.6f * alpha));
+        }
+        if (World.SafeRadius > 0f)
+        {
+            Vector3 to = World.NearestSafe(player.transform.position) - player.transform.position;
+            float bearing = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            float rel = Mathf.DeltaAngle(heading, bearing);
+            float px = cx + Mathf.Clamp(rel, -90f, 90f) / 90f * (w / 2f);
+            Fill(new Rect(px - 5f, y + 25f, 10f, 10f), new Color(0.7f, 0.35f, 1f, 0.95f));
+        }
+        Fill(new Rect(cx - 2f, y + 24f, 4f, 6f), Color.white);
+    }
+
     // ammo counter above the hotbar and a reload bar under the crosshair
     void DrawAmmo(float vw, float vh)
     {
@@ -470,9 +531,10 @@ public class GameManager : MonoBehaviour
         Inventory inv = player.inv;
         int w = (int)player.current;
         string spare = d.tube ? inv.shells + " shells" : inv.fullMags[w] + " mags";
-        string line = "AMMO " + inv.loaded[w] + "/" + d.mag + "   spare: " + spare + "   box: " + inv.AmmoFor(d.ammo);
+        int msz = inv.MagSize(player.current);
+        string line = "AMMO " + inv.loaded[w] + "/" + msz + "   spare: " + spare + "   box: " + inv.AmmoFor(d.ammo);
         if (!d.tube && inv.emptyMags[w] > 0) line += "   empty mags: " + inv.emptyMags[w];
-        if (!player.reloading && inv.loaded[w] < d.mag / 3 + 1 && !TouchInput.Active) line += "   [R] reload";
+        if (!player.reloading && inv.loaded[w] < msz / 3 + 1 && !TouchInput.Active) line += "   [R] reload";
         GUI.Label(new Rect(0f, vh - 144f, vw, 26f), line, center);
 
         if (player.reloading)
@@ -515,7 +577,9 @@ public class GameManager : MonoBehaviour
     {
         string prompt = null;
         string act = TouchInput.Active ? "USE" : "E";
-        if (player.nearBed && player.nearChest == null)
+        if (player.nearBench && player.nearChest == null)
+            prompt = act + ": workbench - upgrade your weapons";
+        else if (player.nearBed && player.nearChest == null)
             prompt = IsNight ? act + ": sleep until morning" : "You can only sleep at night";
         else if (player.nearHatch != null && player.nearChest == null) prompt = act + (player.hatchUp ? ": climb up to the roof" : ": go down through the hatch");
         else if (World.InSafeZone(player.transform.position) && player.nearChest == null && !player.nearLadder)
@@ -537,6 +601,7 @@ public class GameManager : MonoBehaviour
         public bool ammo;
         public bool empty;         // an empty spare magazine
         public bool mag;           // a spare magazine (full or empty)
+        public int cat;            // backpack tab: 1 weapons, 2 ammo, 3 aid, 4 gear
     }
 
     List<Slot> BuildSlots()
@@ -552,8 +617,8 @@ public class GameManager : MonoBehaviour
             sl.wt = (WeaponType)i;
             sl.name = d.name;
             sl.desc = d.ranged
-                ? "Damage " + (d.damage * d.pellets) + ". " + (d.semiAuto ? "Semi-automatic." : "Fully automatic.") + " Uses " + (d.ammo == AmmoType.Shells ? "shells" : (d.ammo == AmmoType.Rifle ? "rifle rounds" : "pistol ammo")) + ". Hold right-click to aim. " + (d.tube ? "Holds " + d.mag + " shells, loaded one by one." : "Magazine: " + d.mag + " rounds. Press R to reload.")
-                : "Melee. Damage " + d.damage + ", reach " + d.range.ToString("0.0") + ". Costs stamina.";
+                ? (d.semiAuto ? "Semi-auto. " : "Full-auto. ") + (d.ammo == AmmoType.Shells ? "Shells" : (d.ammo == AmmoType.Rifle ? "Rifle rounds" : "Pistol ammo")) + ". " + (d.tube ? "Holds " + inv.MagSize((WeaponType)i) + " shells. " : "Magazine " + inv.MagSize((WeaponType)i) + ". ") + "Right-click aims, R reloads."
+                : "Melee weapon. Reach " + d.range.ToString("0.0") + " m. Costs stamina per swing.";
             list.Add(sl);
         }
         AddItem(list, PickupKind.Medkit, "Medkit", inv.medkits, "Restores 40 HP.");
@@ -571,11 +636,22 @@ public class GameManager : MonoBehaviour
             if (!Inventory.UsesMags(wt)) continue;
             WeaponDef md = Weapons.Get(wt);
             if (inv.fullMags[i] > 0)
-                list.Add(new Slot { kind = Pickup.MagKind(wt), wt = wt, mag = true, name = md.name + " Magazine", count = inv.fullMags[i], desc = "Full magazine, " + md.mag + " rounds. Press R (or LOAD) to swap it in." });
+                list.Add(new Slot { kind = Pickup.MagKind(wt), wt = wt, mag = true, name = md.name + " Magazine", count = inv.fullMags[i], desc = "Full magazine, " + inv.MagSize(wt) + " rounds. Press R (or LOAD) to swap it in." });
             if (inv.emptyMags[i] > 0)
-                list.Add(new Slot { kind = Pickup.MagKind(wt), wt = wt, mag = true, empty = true, name = "Empty " + md.name + " Mag", count = inv.emptyMags[i], desc = "Empty. Fill it from the ammo box (needs " + md.mag + " rounds)." });
+                list.Add(new Slot { kind = Pickup.MagKind(wt), wt = wt, mag = true, empty = true, name = "Empty " + md.name + " Mag", count = inv.emptyMags[i], desc = "Empty. Fill it from the ammo box (needs " + inv.MagSize(wt) + " rounds)." });
         }
+        AddItem(list, PickupKind.Suppressor, "Suppressor", inv.suppressors, "Makes shots much quieter. Fit it at a workbench in a UV safe house.");
+        AddItem(list, PickupKind.Scope, "Scope", inv.scopes, "More zoom and a tighter aim. Fit it at a workbench in a UV safe house.");
+        AddItem(list, PickupKind.ExtMag, "Extended Mag Kit", inv.extKits, "+50% magazine size. Fit it at a workbench in a UV safe house.");
+        foreach (Slot sl in list) sl.cat = sl.weapon ? 1 : Category(sl.kind);
         return list;
+    }
+
+    static int Category(PickupKind k)
+    {
+        if (k == PickupKind.Medkit || k == PickupKind.Bandage || k == PickupKind.Energy) return 3;
+        if (k == PickupKind.Vest || k == PickupKind.Grenade || k == PickupKind.Molotov || k == PickupKind.Suppressor || k == PickupKind.Scope || k == PickupKind.ExtMag) return 4;
+        return 2;   // ammo boxes and magazines
     }
 
     static void AddItem(List<Slot> list, PickupKind k, string name, int count, string desc)
@@ -662,6 +738,24 @@ public class GameManager : MonoBehaviour
                 GUI.matrix = mm;
                 break;
             }
+            case PickupKind.Suppressor:
+                Fill(new Rect(cx - 26f, cy - 8f, 52f, 16f), new Color(0.12f, 0.12f, 0.14f));
+                Fill(new Rect(cx - 26f, cy - 8f, 6f, 16f), steel);
+                Fill(new Rect(cx - 8f, cy - 8f, 3f, 16f), new Color(0.3f, 0.3f, 0.33f));
+                Fill(new Rect(cx + 8f, cy - 8f, 3f, 16f), new Color(0.3f, 0.3f, 0.33f));
+                break;
+            case PickupKind.Scope:
+                Fill(new Rect(cx - 26f, cy - 8f, 52f, 14f), new Color(0.1f, 0.1f, 0.12f));
+                Fill(new Rect(cx - 30f, cy - 11f, 8f, 20f), new Color(0.05f, 0.05f, 0.06f));
+                Fill(new Rect(cx + 22f, cy - 12f, 8f, 22f), new Color(0.05f, 0.05f, 0.06f));
+                Fill(new Rect(cx + 28f, cy - 8f, 2f, 14f), new Color(0.3f, 0.5f, 1f));
+                Fill(new Rect(cx - 6f, cy + 6f, 12f, 8f), steel);
+                break;
+            case PickupKind.ExtMag:
+                Fill(new Rect(cx - 11f, cy - 22f, 22f, 44f), new Color(0.2f, 0.21f, 0.24f));
+                Fill(new Rect(cx - 9f, cy - 26f, 18f, 5f), new Color(0.9f, 0.65f, 0.1f));
+                Fill(new Rect(cx - 13f, cy + 4f, 26f, 6f), new Color(0.9f, 0.65f, 0.1f));
+                break;
             default:   // ammo: three bullets
                 Color brass = s.kind == PickupKind.Shells ? new Color(0.8f, 0.2f, 0.15f) : new Color(0.85f, 0.7f, 0.25f);
                 for (int i = -1; i <= 1; i++)
@@ -671,6 +765,69 @@ public class GameManager : MonoBehaviour
                 }
                 break;
         }
+    }
+
+    // ------------------------------------------------------------------ workbench
+    void DrawBench(float vw, float vh)
+    {
+        Fill(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, 0.8f));
+        float pw = 980f, ph = 560f;
+        float px = (vw - pw) / 2f, py = (vh - ph) / 2f;
+        Color uv = new Color(0.62f, 0.2f, 1f);
+        Fill(new Rect(px - 3f, py - 3f, pw + 6f, ph + 6f), uv);
+        Fill(new Rect(px, py, pw, ph), new Color(0.12f, 0.1f, 0.14f, 1f));
+        Fill(new Rect(px, py, pw, 52f), new Color(0.18f, 0.12f, 0.24f, 1f));
+        GUI.Label(new Rect(px + 20f, py + 6f, 500f, 40f), "WORKBENCH", mediumLeft);
+        if (GUI.Button(new Rect(px + pw - 130f, py + 6f, 110f, 40f), "X", btn)) { ToggleInventory(); return; }
+
+        Inventory inv = player.inv;
+        GUI.Label(new Rect(px + 20f, py + 62f, pw - 40f, 26f),
+                  "Parts in your bag:   Suppressor x" + inv.suppressors + "     Scope x" + inv.scopes + "     Extended Mag Kit x" + inv.extKits, small);
+
+        string[] heads = { "WEAPON", "SUPPRESSOR", "SCOPE", "EXTENDED MAG" };
+        float[] colX = { 20f, 280f, 500f, 720f };
+        for (int h = 0; h < heads.Length; h++)
+            GUI.Label(new Rect(px + colX[h], py + 100f, 220f, 24f), heads[h], tiny);
+
+        int row = 0;
+        for (int i = 0; i < Weapons.All.Length; i++)
+        {
+            WeaponType wt = (WeaponType)i;
+            if (!inv.owned[i] || !Weapons.Get(wt).ranged) continue;
+            float ry = py + 128f + row * 62f;
+            Fill(new Rect(px + 14f, ry, pw - 28f, 56f), new Color(1f, 1f, 1f, 0.05f));
+            GUI.Label(new Rect(px + colX[0], ry + 14f, 250f, 28f), Weapons.Get(wt).name, small);
+            for (int part = 0; part < 3; part++)
+            {
+                Rect cell = new Rect(px + colX[part + 1], ry + 8f, 200f, 40f);
+                if (!Inventory.CanFit(wt, part))
+                    GUI.Label(cell, "-", center);
+                else if (inv.Installed(wt, part))
+                    GUI.Label(cell, "INSTALLED", centerGreen);
+                else if (inv.PartCount(part) > 0)
+                {
+                    if (GUI.Button(cell, "INSTALL", btn)) player.InstallMod(wt, part);
+                }
+                else
+                    GUI.Label(cell, "need part", centerGray);
+            }
+            row++;
+        }
+        if (row == 0)
+            GUI.Label(new Rect(px + 20f, py + 140f, pw - 40f, 60f), "You do not carry any gun that can be upgraded.", wrap);
+
+        float fy = py + ph - 120f;
+        GUI.Label(new Rect(px + 20f, fy, pw - 40f, 110f),
+                  "Suppressor: shots are much quieter, so fewer zombies hear you. Slightly less damage.\n" +
+                  "Scope: more zoom when aiming and a tighter spread (the hunting rifle gets a full scope view).\n" +
+                  "Extended mag: magazines hold 50% more rounds (the shotgun holds more shells).\n" +
+                  "Parts are rare. Look in chests and on the streets. Upgrades are permanent.", wrap);
+    }
+
+    void StatBar(float x, float y, float w, string label, float frac, Color c)
+    {
+        GUI.Label(new Rect(x, y - 5f, 74f, 20f), label, tiny);
+        Bar(x + 76f, y + 1f, w - 76f, 10f, frac, c);
     }
 
     void FillMagsFrom(AmmoType a)
@@ -691,12 +848,24 @@ public class GameManager : MonoBehaviour
 
         // header tab
         Fill(new Rect(px, py, pw, 52f), new Color(0.2f, 0.16f, 0.13f, 1f));
-        GUI.Label(new Rect(px + 20f, py + 6f, 400f, 40f), "BACKPACK", new GUIStyle(medium) { alignment = TextAnchor.MiddleLeft });
+        GUI.Label(new Rect(px + 20f, py + 6f, 400f, 40f), "BACKPACK", mediumLeft);
         if (GUI.Button(new Rect(px + pw - 130f, py + 6f, 110f, 40f), "X", btn)) { ToggleInventory(); return; }
 
         Inventory inv = player.inv;
         List<Slot> slots = BuildSlots();
+        if (invTab != 0) slots = slots.FindAll(sl => sl.cat == invTab);
         if (selSlot >= slots.Count) selSlot = slots.Count - 1;
+
+        // ---- tabs: filter the grid ----
+        string[] tabNames = { "ALL", "WEAPONS", "AMMO", "AID", "GEAR" };
+        for (int ti = 0; ti < tabNames.Length; ti++)
+        {
+            Rect tr = new Rect(px + 340f + ti * 106f, py + 62f, 102f, 32f);
+            Fill(new Rect(tr.x - 2f, tr.y - 2f, tr.width + 4f, tr.height + 4f), invTab == ti ? orange : new Color(0.3f, 0.24f, 0.2f));
+            Fill(tr, invTab == ti ? new Color(0.35f, 0.22f, 0.08f) : new Color(0.18f, 0.15f, 0.13f));
+            GUI.Label(tr, tabNames[ti], center);
+            if (GUI.Button(tr, GUIContent.none, GUIStyle.none)) { invTab = ti; selSlot = 0; }
+        }
 
         // ---- left: survivor and equipment ----
         float lx = px + 20f, ly = py + 70f;
@@ -716,12 +885,15 @@ public class GameManager : MonoBehaviour
         Bar(lx + 12f, ly + 446f, 270f, 14f, player.armor / 100f, new Color(0.35f, 0.55f, 0.9f));
         GUI.Label(new Rect(lx + 10f, ly + 474f, 280f, 22f), "Equipped: " + Weapons.Get(player.current).name, small);
         GUI.Label(new Rect(lx + 10f, ly + 498f, 280f, 22f), "Kills " + kills + "     Nights " + nights, small);
+        WeaponDef eq = Weapons.Get(player.current);
+        if (eq.ranged)
+            GUI.Label(new Rect(lx + 10f, ly + 546f, 280f, 22f), "Ammo " + inv.loaded[(int)player.current] + "/" + inv.MagSize(player.current) + "   spare " + (eq.tube ? inv.shells + " shells" : inv.fullMags[(int)player.current] + " mags"), small);
         if (player.boostT > 0f) GUI.Label(new Rect(lx + 10f, ly + 522f, 280f, 22f), "Boost " + Mathf.CeilToInt(player.boostT) + " s", small);
 
         // ---- middle: grid of slots ----
         int cols = 6, rows = 6;
         float cell = 84f, gapC = 6f;
-        float gx = px + 340f, gy = py + 70f;
+        float gx = px + 340f, gy = py + 104f;
         for (int i = 0; i < cols * rows; i++)
         {
             int cxI = i % cols, cyI = i / cols;
@@ -734,7 +906,7 @@ public class GameManager : MonoBehaviour
             if (!has) continue;
             DrawIcon(r, slots[i]);
             if (slots[i].count > 0)
-                GUI.Label(new Rect(r.x, r.y + r.height - 22f, r.width - 6f, 20f), "x" + slots[i].count, new GUIStyle(small) { alignment = TextAnchor.LowerRight });
+                GUI.Label(new Rect(r.x, r.y + r.height - 22f, r.width - 6f, 20f), "x" + slots[i].count, smallRight);
             if (equipped) GUI.Label(new Rect(r.x + 4f, r.y + 2f, 60f, 16f), "EQUIP", tiny);
             if (GUI.Button(r, GUIContent.none, GUIStyle.none)) selSlot = i;
         }
@@ -746,9 +918,18 @@ public class GameManager : MonoBehaviour
         {
             Slot s = slots[selSlot];
             DrawIcon(new Rect(dx + dw / 2f - 45f, py + 80f, 90f, 90f), s);
-            GUI.Label(new Rect(dx + 8f, py + 175f, dw - 16f, 30f), s.name, new GUIStyle(small) { fontSize = 20, alignment = TextAnchor.MiddleCenter });
+            GUI.Label(new Rect(dx + 8f, py + 175f, dw - 16f, 30f), s.name, small20);
             if (s.count > 0) GUI.Label(new Rect(dx + 8f, py + 205f, dw - 16f, 24f), "Amount: " + s.count, tiny);
-            GUI.Label(new Rect(dx + 10f, py + 235f, dw - 20f, 140f), s.desc, wrap);
+            GUI.Label(new Rect(dx + 10f, py + 235f, dw - 20f, s.weapon ? 80f : 140f), s.desc, wrap);
+            if (s.weapon)
+            {
+                WeaponDef sd = Weapons.Get(s.wt);
+                float sy = py + 330f;
+                StatBar(dx + 10f, sy, dw - 20f, "DAMAGE", Mathf.Clamp01(sd.damage * sd.pellets / 150f), new Color(0.85f, 0.3f, 0.2f));
+                StatBar(dx + 10f, sy + 24f, dw - 20f, "DPS", Mathf.Clamp01(sd.damage * sd.pellets / sd.cooldown / 250f), new Color(0.9f, 0.7f, 0.2f));
+                if (sd.ranged) StatBar(dx + 10f, sy + 48f, dw - 20f, "RANGE", Mathf.Clamp01(sd.range / 220f), new Color(0.35f, 0.6f, 0.95f));
+                else StatBar(dx + 10f, sy + 48f, dw - 20f, "STAMINA", Mathf.Clamp01(sd.stamina / 16f), new Color(0.5f, 0.8f, 0.3f));
+            }
 
             float by = py + 400f;
             if (s.weapon)

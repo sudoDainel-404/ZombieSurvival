@@ -1,3 +1,5 @@
+using UnityEngine;
+
 // What the player carries: owned weapons, consumables, throwables and ammo.
 public class Inventory
 {
@@ -13,6 +15,50 @@ public class Inventory
     public int rifleAmmo;
 
     // magazines: rounds in the gun, spare full magazines, spare empty magazines (per weapon)
+    // workbench upgrades: parts you carry and what is installed on each weapon
+    public int suppressors, scopes, extKits;
+    public bool[] hasSup = new bool[Weapons.All.Length];
+    public bool[] hasScope = new bool[Weapons.All.Length];
+    public bool[] hasExt = new bool[Weapons.All.Length];
+
+    public const int PartSuppressor = 0, PartScope = 1, PartExtMag = 2;
+
+    public static bool CanFit(WeaponType t, int part)
+    {
+        if (!Weapons.Get(t).ranged) return false;
+        if (part == PartExtMag) return true;
+        return t != WeaponType.Shotgun;   // no suppressor or scope for the shotgun
+    }
+
+    public int PartCount(int part)
+    {
+        return part == PartSuppressor ? suppressors : (part == PartScope ? scopes : extKits);
+    }
+
+    public bool Installed(WeaponType t, int part)
+    {
+        int i = (int)t;
+        return part == PartSuppressor ? hasSup[i] : (part == PartScope ? hasScope[i] : hasExt[i]);
+    }
+
+    // uses up one part and fits it. false when it is not possible
+    public bool Install(WeaponType t, int part)
+    {
+        if (!CanFit(t, part) || Installed(t, part) || PartCount(part) <= 0) return false;
+        int i = (int)t;
+        if (part == PartSuppressor) { suppressors--; hasSup[i] = true; }
+        else if (part == PartScope) { scopes--; hasScope[i] = true; }
+        else { extKits--; hasExt[i] = true; }
+        return true;
+    }
+
+    // rounds one magazine holds (an extended magazine adds 50%)
+    public int MagSize(WeaponType t)
+    {
+        int m = Weapons.Get(t).mag;
+        return hasExt[(int)t] ? m + Mathf.CeilToInt(m * 0.5f) : m;
+    }
+
     public int[] loaded = new int[Weapons.All.Length];
     public int[] fullMags = new int[Weapons.All.Length];
     public int[] emptyMags = new int[Weapons.All.Length];
@@ -41,9 +87,10 @@ public class Inventory
         {
             WeaponDef d = Weapons.All[i];
             if (!UsesMags((WeaponType)i) || d.ammo != a) continue;
-            while (emptyMags[i] > 0 && AmmoFor(a) >= d.mag)
+            int size = MagSize((WeaponType)i);
+            while (emptyMags[i] > 0 && AmmoFor(a) >= size)
             {
-                AddAmmo(a, -d.mag);
+                AddAmmo(a, -size);
                 emptyMags[i]--;
                 fullMags[i]++;
                 n++;
